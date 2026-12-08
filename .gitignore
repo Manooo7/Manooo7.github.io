@@ -1,0 +1,20 @@
+# Installed packages and the build output: GitHub rebuilds both on every push
+node_modules/
+dist/
+
+# Local design-tool working folders (one holds a saved browser profile: never publish it)
+.taste-skill/
+.hallmark/
+.superpowers/
+
+# The previous version of the site (46 MB, not part of the live site)
+_old/
+
+# Logo working renders (the finished kit in brand/logo stays)
+brand/concepts/renders/
+brand/logo/renders/
+
+# Editor and OS clutter
+.DS_Store
+Thumbs.db
+*.log

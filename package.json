@@ -1,0 +1,23 @@
+{
+  "name": "quantum-lessons",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node tests/quantum.test.mjs && node tests/composer.test.mjs && node tests/rotation.test.mjs && node tests/qpe.test.mjs && node tests/trotter.test.mjs"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.19",
+    "@astryxdesign/theme-neutral": "^0.7.19",
+    "@stylexjs/stylex": "^0.19.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.1"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "brand": "QCsaber",
+  "tagline": "Quantum computing you can pick up and turn",
+  "brief": "A learning site where students with or without a physics background handle quantum states directly: a 3D Bloch sphere, a six-qubit composer, phase estimation and Trotterization, step by step. It should feel exact, hands-on and cast, like the concrete-and-safety-orange site it lives on, and avoid the quantum clichés of atoms, glow and blue-purple gradients.",
+  "adjectives": ["exact", "hands-on", "cast", "sharp"],
+  "criteria": "Success: reads as a Q at a glance, works at 16 px in a browser tab, works in one colour, and belongs with the site's square, ink-and-orange system.",
+  "industry": "education",
+  "nav": ["Bloch sphere", "Composer", "Phase estimation"],
+  "brand_color": "#f65311",
+  "tile_color": "#111114",
+  "greyscale": false,
+  "final": true,
+  "designer": "Claude, for Manohar Ghosh",
+  "concepts": [
+    {
+      "name": "Q-sabre",
+      "symbol": "qcsaber-symbol.svg",
+      "lockup": "qcsaber-horizontal.svg",
+      "stacked": "qcsaber-stacked.svg",
+      "avatar": "qcsaber-icon-tile.svg",
+      "symbol_on_tile": "qcsaber-symbol-reversed.svg",
+      "symbol_on_dark": "qcsaber-symbol-reversed.svg",
+      "lockup_on_dark": "qcsaber-horizontal-reversed.svg",
+      "stacked_on_dark": "qcsaber-stacked-reversed.svg",
+      "stacked_on_tile": "qcsaber-stacked-reversed.svg",
+      "idea": "A cast square Q whose tail is a sabre leaving the counter.",
+      "rationale": [
+        "The Q and the sabre are one shape: the name read as a mark",
+        "Square walls and 45-degree cuts match the site's Formwork system",
+        "A heavier small-size cut keeps the channel open at 16 px",
+        "Custom square-cut capitals; the wordmark Q carries the same blade"
+      ]
+    }
+  ],
+  "recommendation": "Use the full-colour symbol on concrete and white, the reversed version on ink, and the tile for every icon.",
+  "next_steps": ["Mark and favicon installed on the site", "Trademark search before any wider use"]
+}

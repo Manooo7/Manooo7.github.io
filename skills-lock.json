@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "astryx": {
+      "commit": "66c016e46841c9b991bd9d66488c5654b161b0cb",
+      "computedHash": "69d6591a54170dfc914ceee6a4be6f67db55568f06ce352b5b60c1b509fd3a52",
+      "skillPath": ".agent-skills/astryx/SKILL.md",
+      "source": "akillness/jeo-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
