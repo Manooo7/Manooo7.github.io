@@ -104,6 +104,11 @@ export function createBlochModel({ radius = 1, labels = true, detail = 1, glass 
   const tip = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 24, 16), new THREE.MeshStandardMaterial({ color: COLORS.signal, roughness: 0.3 }));
   tip.name = 'tip';
   group.add(tip);
+  // an entangled qubit has no arrow: a dot at the centre says its state is there, with no direction
+  const centre = new THREE.Mesh(new THREE.SphereGeometry(r * 0.06, 24, 16), tip.material);
+  centre.name = 'centre';
+  centre.visible = false;
+  group.add(centre);
   const tipHit = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
   tipHit.name = 'tipHit';
   group.add(tipHit);
@@ -142,6 +147,7 @@ export function createBlochModel({ radius = 1, labels = true, detail = 1, glass 
     tip.position.copy(tipPos);
     tipHit.position.copy(tipPos);
     tip.visible = len > 0.02;
+    centre.visible = len <= 0.02;
 
     const show = guides && len > 0.05;
     drop.visible = thetaArc.visible = phiArc.visible = show;

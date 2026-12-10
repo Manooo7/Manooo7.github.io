@@ -120,6 +120,10 @@ input, textarea { accent-color: var(--color-accent); }
   .site-head__role { display: none; }
   .site-nav a { padding: var(--space-xs) var(--space-xs); }
   .site-nav a[href$="#about"], .site-nav a[href$="#research"] { display: none; }
+  /* six tools no longer fit a phone: the bar scrolls sideways, and the current page is scrolled into view */
+  .site-head__bar { min-width: 0; }
+  .site-nav { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .site-nav::-webkit-scrollbar { display: none; }
 }
 
 /* ---------- footer: a letter close ---------- */

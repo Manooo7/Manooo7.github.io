@@ -6,10 +6,12 @@ import Research from '../components/Research.jsx';
 
 const Arrow = () => <span className="arrow" aria-hidden="true">→</span>;
 
-// The four tools, each described with the line its own page already uses.
+// The six tools, each described with the line its own page already uses.
 const TOOLS = [
   { href: 'bloch/', name: 'Bloch sphere', line: 'Drag a qubit on a 3D Bloch sphere, apply gates, and read its state, probabilities and angles.' },
   { href: 'composer/', name: 'Circuit composer', line: 'Build a circuit on up to six qubits and see its state vector, probabilities and each qubit on a Bloch sphere.' },
+  { href: 'teleport/', name: 'Teleportation', line: "Send a qubit's state with one shared entangled pair and two ordinary bits, step by step." },
+  { href: 'dense-coding/', name: 'Superdense coding', line: 'Send two ordinary bits by sending one qubit of a shared entangled pair.' },
   { href: 'qpe/', name: 'Phase estimation', line: 'Choose a hidden phase and the number of qubits, then watch the circuit read it out as binary digits.' },
   { href: 'trotter/', name: 'Trotterization', line: 'First- and second-order formulas, R_XX, R_YY and R_ZZ, the Ising chain, and your own Hamiltonian.' },
 ];
@@ -128,10 +130,10 @@ export default function Home() {
           </section>
         </div>
 
-        {/* Index: the four tools, each a row with its own line */}
+        {/* Index: the six tools, each a row with its own line */}
         <section className="tools" aria-labelledby="tools-h">
           <div className="wrap">
-            <h2 id="tools-h" className="h2">Four tools to try</h2>
+            <h2 id="tools-h" className="h2">Six tools to try</h2>
             <ol className="tools__list">
               {TOOLS.map((t) => (
                 <li key={t.href}>

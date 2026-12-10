@@ -1,0 +1,89 @@
+// A small circuit drawn from a list of columns. Each column belongs to one step and lights up
+// like the phase estimation circuit: done (applied), now (this step) or later (faded).
+//
+//   wires:   [{ label }]
+//   columns: [{ step, gates: [{ kind, wire, control?, classical? }] }]
+//   kind:    'H' | 'X' | 'Z' | 'ZX' | 'I'  a gate box on `wire`
+//            'cx'                          CNOT from `control` onto `wire`
+//            'measure'                     a meter; the wire carries a classical bit afterwards
+//            'cX' | 'cZ'                   X or Z on `wire`, switched by the bit measured on wire `classical`
+const ROW = 46, COL = 62, LEFT = 74;
+
+export default function ProtocolCircuit({ wires, columns, stage, label }) {
+  const W = LEFT + columns.length * COL + 30, H = wires.length * ROW + 18;
+  const y = (q) => 12 + q * ROW + ROW / 2;
+  const x = (c) => LEFT + c * COL + COL / 2;
+  const state = (col) => (col.step < stage ? 'done' : col.step === stage ? 'now' : 'later');
+  // the column where each wire is measured (it carries a classical bit from there on)
+  const measuredAt = wires.map((_, q) => columns.findIndex((col) => col.gates.some((g) => g.kind === 'measure' && g.wire === q)));
+
+  return (
+    <svg className="proto-circuit" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      {wires.map((w, q) => {
+        const m = measuredAt[q];
+        const end = m >= 0 ? x(m) : W - 10;
+        return (
+          <g key={q}>
+            <text x={0} y={y(q) + 5} className="qc-name">{w.label}</text>
+            <line x1={LEFT - 8} y1={y(q)} x2={end} y2={y(q)} className="qc-wire" />
+            {m >= 0 && <>
+              <line x1={end} y1={y(q) - 2} x2={W - 10} y2={y(q) - 2} className="qc-wire qc-wire--classical" />
+              <line x1={end} y1={y(q) + 2} x2={W - 10} y2={y(q) + 2} className="qc-wire qc-wire--classical" />
+            </>}
+          </g>
+        );
+      })}
+      {columns.map((col, c) => (
+        <g key={c} className={`qc-col is-${state(col)}`}>
+          {col.gates.map((g, i) => <Gate key={i} g={g} cx={x(c)} y={y} />)}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function Gate({ g, cx, y }) {
+  const cy = y(g.wire);
+  if (g.kind === 'cx') {
+    return (
+      <g>
+        <line x1={cx} y1={y(g.control)} x2={cx} y2={cy + (cy > y(g.control) ? 11 : -11)} className="qc-link" />
+        <circle cx={cx} cy={y(g.control)} r={5} className="qc-dot" />
+        <circle cx={cx} cy={cy} r={11} className="qc-target" />
+        <line x1={cx - 11} y1={cy} x2={cx + 11} y2={cy} className="qc-link" />
+        <line x1={cx} y1={cy - 11} x2={cx} y2={cy + 11} className="qc-link" />
+      </g>
+    );
+  }
+  if (g.kind === 'measure') {
+    return (
+      <g>
+        <rect x={cx - 17} y={cy - 17} width={34} height={34} className="qc-box" />
+        <path d={`M${cx - 10} ${cy + 7} A 11 11 0 0 1 ${cx + 10} ${cy + 7}`} className="qc-link" fill="none" />
+        <line x1={cx} y1={cy + 7} x2={cx + 7} y2={cy - 8} className="qc-link" />
+      </g>
+    );
+  }
+  if (g.kind === 'cX' || g.kind === 'cZ') {
+    const from = y(g.classical);
+    const toward = cy > from ? -17 : 17;
+    return (
+      <g>
+        <line x1={cx - 2} y1={from} x2={cx - 2} y2={cy + toward} className="qc-link qc-link--classical" />
+        <line x1={cx + 2} y1={from} x2={cx + 2} y2={cy + toward} className="qc-link qc-link--classical" />
+        <circle cx={cx} cy={from} r={4} className="qc-dot" />
+        <Box cx={cx} cy={cy} label={g.kind.slice(1)} />
+      </g>
+    );
+  }
+  return <Box cx={cx} cy={cy} label={g.kind} />;
+}
+
+function Box({ cx, cy, label }) {
+  return (
+    <g>
+      <rect x={cx - 17} y={cy - 17} width={34} height={34} className="qc-box" />
+      <text x={cx} y={cy + 5} textAnchor="middle" className={`qc-glyph${label.length > 1 ? ' qc-glyph--small' : ''}`}>{label}</text>
+    </g>
+  );
+}

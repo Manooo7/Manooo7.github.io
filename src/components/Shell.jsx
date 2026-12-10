@@ -7,6 +7,8 @@ import { Logo } from './Logo.jsx';
 const LINKS = [
   { href: 'bloch/', key: 'bloch', label: 'Bloch sphere' },
   { href: 'composer/', key: 'composer', label: 'Composer' },
+  { href: 'teleport/', key: 'teleport', label: 'Teleportation', short: 'Teleport' },
+  { href: 'dense-coding/', key: 'dense', label: 'Dense coding', short: 'Dense' },
   { href: 'qpe/', key: 'qpe', label: 'Phase estimation', short: 'QPE' },
   { href: 'trotter/', key: 'trotter', label: 'Trotterization', short: 'Trotter' },
   { href: '#about', key: 'about', label: 'About', homeOnly: true },
@@ -22,6 +24,11 @@ export function SiteHeader({ page, root = './' }) {
     on();
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);
+  }, []);
+  // on a phone the bar scrolls sideways: bring the current page's link into view
+  useEffect(() => {
+    const nav = document.querySelector('.site-nav'), cur = nav?.querySelector('[aria-current="page"]');
+    if (nav && cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
   }, []);
   return (
     <header className={`site-head${retracted ? ' is-retracted' : ''}`}>
@@ -57,6 +64,8 @@ export function SiteFooter({ root = './' }) {
           <nav aria-label="Footer">
             <a href={`${root}bloch/`}>Bloch sphere</a>
             <a href={`${root}composer/`}>Composer</a>
+            <a href={`${root}teleport/`}>Teleportation</a>
+            <a href={`${root}dense-coding/`}>Superdense coding</a>
             <a href={`${root}qpe/`}>Phase estimation</a>
             <a href={`${root}trotter/`}>Trotterization</a>
             <a href={`${root}#about`}>About</a>
