@@ -13,7 +13,7 @@ import { createLandscape } from '../three/landscape.js';
 import { equation } from '../lib/circuit.js';
 import {
   H2_TERMS, H2_EXACT, H2_NUCLEAR, H2_BOND, CHEMICAL_ACCURACY, H2_START,
-  h2HartreeFock, h2Ansatz, energy, estimateEnergy, descentStep, landscape, wrapAngle,
+  h2HartreeFock, h2Ansatz, h2Columns, energy, estimateEnergy, descentStep, landscape, wrapAngle,
 } from '../lib/vqe.js';
 import { useOwnVqe, OwnControls, OwnOutputs } from './VqeOwn.jsx';
 
@@ -21,7 +21,8 @@ const D = Math.PI / 180;
 const STEP_TITLES = ['From molecule to qubits', 'A first guess: Hartree–Fock', 'The ansatz', 'Measuring the energy', 'The energy landscape', 'Let the computer turn the dials', 'The answer', 'Your own Hamiltonian'];
 const SHOTS = [10, 100, 1000, 10000, 100000];
 const SHOT_LABELS = ['10', '100', '1k', '10k', '100k'];
-const WIRES = [{ label: 'q0 |0⟩' }, { label: 'q1 |0⟩' }];
+const WIRES = [{ label: 'q0 σg↑ |0⟩' }, { label: 'q1 σg↓ |0⟩' }, { label: 'q2 σu↑ |0⟩' }, { label: 'q3 σu↓ |0⟩' }];
+const SPHERES = ['q0: σg↑ filled?', 'q1: σg↓ filled?', 'q2: σu↑ filled?', 'q3: σu↓ filled?'];
 const fH2 = (th) => energy(h2Ansatz(th[0], th[1]), H2_TERMS);
 const E_HF = energy(h2HartreeFock(), H2_TERMS);
 const deg = (r) => `${Math.round(r / D)}°`;
@@ -122,7 +123,7 @@ export default function Vqe() {
 
   // ---------- the spheres (steps 2–4 and 7) ----------
   const showSpheres = step >= 1 && step <= 3;
-  const vectors = useMemo(() => [state.bloch(0), state.bloch(1)], [state]);
+  const vectors = useMemo(() => [0, 1, 2, 3].map((q) => state.bloch(q)), [state]);
   const sBox = useRef(null), sCanvas = useRef(null), sCells = useRef([]), multi = useRef(null);
   useEffect(() => {
     if (!showSpheres) return;
@@ -131,7 +132,7 @@ export default function Vqe() {
   }, [showSpheres]);
   useEffect(() => {
     if (!multi.current) return;
-    multi.current.setCount(2, sCells.current.slice(0, 2));
+    multi.current.setCount(4, sCells.current.slice(0, 4));
     multi.current.setVectors(vectors);
   }, [vectors, showSpheres]);
 
@@ -152,18 +153,12 @@ export default function Vqe() {
     land.current.setPath(step === 5 ? path.map((p) => p.theta) : []);
   }, [t1, t2, path, step, showLand, zoom]);
 
-  const columns = [
-    { step: 1, gates: [{ kind: 'X', wire: 0 }] },
-    { step: 2, gates: [{ kind: 'RY', wire: 1, label: deg(theta[0]) }] },
-    { step: 2, gates: [{ kind: 'cx', control: 1, wire: 0 }] },
-    { step: 2, gates: [{ kind: 'RY', wire: 0, label: deg(theta[1]) }] },
-    { step: 3, gates: [{ kind: 'measure', wire: 0 }, { kind: 'measure', wire: 1 }] },
-  ];
+  const columns = h2Columns(deg(theta[0]), deg(theta[1]));
 
   const dials = (
     <div className="act act--dials">
-      <Slider label="θ₁: mix in the double excitation" min={-180} max={180} step={1} value={Math.round(t1)} valueDisplay="text" formatValue={(v) => `${v}°`} onChange={moveDial(setT1)} />
-      <Slider label="θ₂: mix in the single excitations" min={-180} max={180} step={1} value={Math.round(t2)} valueDisplay="text" formatValue={(v) => `${v}°`} onChange={moveDial(setT2)} />
+      <Slider label="θ₁: both electrons jump to σu" min={-180} max={180} step={1} value={Math.round(t1)} valueDisplay="text" formatValue={(v) => `${v}°`} onChange={moveDial(setT1)} />
+      <Slider label="θ₂: add or remove an electron" min={-180} max={180} step={1} value={Math.round(t2)} valueDisplay="text" formatValue={(v) => `${v}°`} onChange={moveDial(setT2)} />
       <Button label="Back to Hartree–Fock" variant="secondary" size="sm" isDisabled={t1 === 0 && t2 === 0} onClick={() => { moveDial(setT1)(0); setT2(0); }} />
     </div>
   );
@@ -199,33 +194,34 @@ export default function Vqe() {
 
                 {step === 0 && <>
                   <p>A hydrogen molecule is two protons {H2_BOND} Å apart, sharing two electrons. Chemistry asks: what is its lowest energy? That number decides how strongly the atoms bond.</p>
-                  <p>The electrons can sit in four spin-orbitals: bonding or antibonding, each with spin up (α) or down (β). The <b>mapping</b> gives each spin-orbital a qubit. These coefficients use the parity mapping. In it, one qubit stores whether the number of α electrons is even or odd, and another does the same for all the electrons. For H₂ both are fixed, so those two qubits can be removed. What is left: <b>2 qubits</b>, and an energy written as <b>5 weighted Pauli terms</b>.</p>
+                  <p>The electrons can sit in four spin-orbitals: the bonding orbital σg or the antibonding σu, each with spin up (↑) or down (↓). The <b>Jordan–Wigner mapping</b> gives each spin-orbital its own qubit: 1 means an electron is there, 0 means it is empty. So H₂ needs <b>4 qubits</b>, and its energy becomes <b>15 weighted Pauli terms</b>.</p>
+                  <p>The terms read roughly like this: a lone Z is mostly an orbital’s energy, a pair of Zs is mostly two electrons repelling each other, and the four XY terms either move both electrons between σg and σu together or swap the spins of one electron in each (exchange).</p>
                   <details className="deeper"><summary>The maths</summary>
                     <p className="math">H = Σ<sub>pq</sub> h<sub>pq</sub> a<sub>p</sub><sup>†</sup>a<sub>q</sub> + ½ Σ<sub>pqrs</sub> h<sub>pqrs</sub> a<sub>p</sub><sup>†</sup>a<sub>q</sub><sup>†</sup>a<sub>r</sub>a<sub>s</sub> &nbsp;→&nbsp; Σ<sub>i</sub> c<sub>i</sub> P<sub>i</sub></p>
-                    <p>The h numbers come from a standard classical calculation (STO-3G basis, bond length {H2_BOND} Å). The mapping rewrites each creation and annihilation operator as Pauli strings. Jordan–Wigner is the other common mapping; it would keep all 4 qubits.</p>
+                    <p>The h numbers come from a standard classical calculation (STO-3G basis, bond length {H2_BOND} Å); the site computes them with a short script. Jordan–Wigner writes a<sub>p</sub> = Z…Z (X + iY)/2 on qubit p, with Z on every qubit before it. Using the molecule’s symmetries, H₂ can be shrunk to 2 qubits, or even 1; here every spin-orbital keeps its qubit, so you can see each electron.</p>
                   </details>
                 </>}
 
                 {step === 1 && <>
-                  <p>The simplest guess puts both electrons in the lowest orbital, the bonding one. On these qubits that is <b className="mono">|10⟩</b>: q0 says the α electron is bonding, q1 says the β electron is not antibonding. One X gate makes it from |00⟩.</p>
+                  <p>The simplest guess puts both electrons in the lowest orbital, the bonding σg, one with spin up and one with spin down. On these qubits that is <b className="mono">|1100⟩</b>: q0 and q1 filled, q2 and q3 empty. Two X gates make it from |0000⟩.</p>
                   <p>Its energy is {ha(E_HF)}, or {ha(E_HF + H2_NUCLEAR)} once the two protons’ repulsion is added. Close, but not exact: Hartree–Fock treats each electron as moving in the average field of the other, and misses about 20 mHa of <b>correlation</b>. VQE starts here and goes looking for it.</p>
                 </>}
 
                 {step === 2 && <>
                   <p>The ansatz is a trial circuit with dials. Ours starts at Hartree–Fock and has two:</p>
-                  <p><b>θ₁</b> turns q1 with RY, then a CNOT makes q0 follow it. Together they mix |10⟩ with |01⟩, where both electrons have jumped to the antibonding orbital: the double excitation, the move chemistry expects.</p>
-                  <p><b>θ₂</b> turns q0 alone. It mixes in |00⟩ and |11⟩, the single excitations. Those have the wrong symmetry for the ground state, so near Hartree–Fock this dial only raises the energy. It is there so the landscape has two directions to explore, and far from Hartree–Fock it opens a second, higher valley.</p>
+                  <p><b>The first dial, θ₁, moves both electrons at once.</b> It turns q2 with RY, and three CNOTs then empty σg and fill σu wherever q2 is filled. The result mixes |1100⟩ (both electrons in σg) with |0011⟩ (both in σu): the double excitation, the move chemistry expects. At θ₁ = 0 nothing moves; at 180° both electrons sit in σu.</p>
+                  <p><b>The second dial, θ₂, adds or removes an electron.</b> It turns q0 alone, so it can empty or fill σg↑ without the electron coming from or going anywhere. A neutral H₂ cannot do that. Near Hartree–Fock this only raises the energy: from Hartree–Fock, θ₂ = 180° leaves H₂⁺, an ion with one electron. Far from it, where both electrons sit in σu, θ₂ adds a third electron instead (H₂⁻), and that can even lower the energy a little. Trial circuits for real molecules are built so the electron count cannot change. Here θ₂ gives the landscape a second direction to explore.</p>
                   {dials}
                   <p className="result mono">Energy of this state: {ha(E)}</p>
                   <details className="deeper"><summary>The maths</summary>
-                    <p className="math">|ψ(θ)⟩ = RY<sub>0</sub>(θ₂) CNOT<sub>1→0</sub> RY<sub>1</sub>(θ₁) X<sub>0</sub> |00⟩</p>
-                    <p>With θ₂ = 0: |ψ⟩ = cos(θ₁/2)|10⟩ + sin(θ₁/2)|01⟩. Chemists would call this a one-parameter unitary coupled cluster circuit.</p>
+                    <p className="math">|ψ(θ)⟩ = RY<sub>0</sub>(θ₂) CNOT<sub>2→1</sub> CNOT<sub>2→0</sub> CNOT<sub>2→3</sub> RY<sub>2</sub>(θ₁) X<sub>1</sub> X<sub>0</sub> |0000⟩</p>
+                    <p>With θ₂ = 0: |ψ⟩ = cos(θ₁/2)|1100⟩ + sin(θ₁/2)|0011⟩, and the number of electrons is exactly 2 for every θ₁. Chemists would call this a one-parameter unitary coupled cluster circuit.</p>
                   </details>
                 </>}
 
                 {step === 3 && <>
                   <p>A quantum computer cannot read the energy off. It can only measure qubits, and each measurement gives bits. So the energy is estimated term by term, from many runs, called <b>shots</b>.</p>
-                  <p>ZI, IZ and ZZ can share one setting: measure both qubits as they are. XX needs a second setting: a Hadamard on each qubit first. Two settings cover all five terms.</p>
+                  <p>All ten Z terms can share one setting (the constant needs no measurement): measure the four qubits as they are. With only single-qubit turns before measuring, each of the four XY terms needs its own setting: a Hadamard (for X) or S† then a Hadamard (for Y) on each qubit. Five settings cover all 15 terms. The XY terms commute, so a short entangling circuit could read them in one setting; real experiments use tricks like that.</p>
                   <div className="act">
                     <SegmentedControl label="Shots per setting" value={String(shotIdx)} onChange={(v) => setShotIdx(+v)}>
                       {SHOT_LABELS.map((l, i) => <SegmentedControlItem key={l} value={String(i)} label={l} />)}
@@ -256,7 +252,7 @@ export default function Vqe() {
                   </div>
                   {path.length > 0 && <p className="result mono">Step {path.length - 1}: {ha(path[path.length - 1].energy)}, {((path[path.length - 1].energy - H2_EXACT) * 1000).toFixed(2)} mHa above exact</p>}
                   <p>With shots on, every energy the optimiser sees is noisy, so its path wanders. More shots, calmer path, slower computer.</p>
-                  <p>Downhill is not always the way to the bottom. Set the dials near θ₁ = 90°, θ₂ = 170° and run: the ball settles in a second valley, about 0.6 Ha too high. That is a <b>local minimum</b>, one of the real difficulties of VQE.</p>
+                  <p>This landscape has a single valley, so from almost any start, downhill finds the bottom. Bigger molecules are not so kind: their landscapes can have <b>local minima</b> where an optimiser gets stuck, one of the real difficulties of VQE.</p>
                   <details className="deeper"><summary>The maths</summary>
                     <p className="math">∂E/∂θ<sub>k</sub> = ½ [E(θ + π/2 e<sub>k</sub>) − E(θ − π/2 e<sub>k</sub>)], &nbsp; θ ← θ − 0.4 ∇E</p>
                     <p>The rule is exact for rotation gates like RY, not an approximation like a finite difference.</p>
@@ -277,13 +273,14 @@ export default function Vqe() {
                     </table>
                   </div>
                   {(() => {
-                    const pr = answer.state.probabilities(), pc = (i) => `${(pr[i] * 100).toFixed(1)}%`;
+                    const pr = Array.from(answer.state.probabilities());
+                    const parts = pr.map((p, i) => [p, i]).filter(([p]) => p > 0.001).sort((a, b) => b[0] - a[0]).map(([p, i]) => `${(p * 100).toFixed(1)}% |${answer.state.label(i)}⟩`);
                     const good = Math.abs(answer.energy - H2_EXACT) < CHEMICAL_ACCURACY;
-                    return <p>The state VQE found is {pc(2)} |10⟩, {pc(1)} |01⟩, {pc(0)} |00⟩ and {pc(3)} |11⟩. {good
-                      ? 'That is the ground state: mostly Hartree–Fock, with a small share of both electrons antibonding.'
+                    return <p>The state VQE found is {parts.join(', ')}. {good
+                      ? 'That is the ground state: mostly Hartree–Fock |1100⟩, with a small share of both electrons in σu, |0011⟩.'
                       : 'That is not the ground state: the run settled somewhere else, in a local minimum or before it finished. Go back a step and run again from other dials.'}</p>;
                   })()}
-                  <p>Honestly: two qubits are easy for an ordinary computer. The hope behind VQE is that the same loop, on more qubits, can handle molecules where exact classical methods run out of memory. Whether it beats the best classical methods is an open research question.</p>
+                  <p>Honestly: four qubits are easy for an ordinary computer. The hope behind VQE is that the same loop, on more qubits, can handle molecules where exact classical methods run out of memory. Whether it beats the best classical methods is an open research question.</p>
                 </>}
 
                 {step === 7 && <OwnControls own={own} shotLabel={SHOT_LABELS[shotIdx]} />}
@@ -310,17 +307,17 @@ export default function Vqe() {
 
               {step >= 1 && step <= 3 && (
                 <div className="panel plate">
-                  <div className="panel__head"><h2 className="h3">Circuit</h2><span className="label">2 qubits</span></div>
-                  <div className="circuit-scroll"><ProtocolCircuit wires={WIRES} columns={columns} stage={step} label={`The VQE circuit: X on q0 for Hartree–Fock, RY ${deg(theta[0])} on q1, CNOT from q1 to q0, RY ${deg(theta[1])} on q0, then measurement`} /></div>
+                  <div className="panel__head"><h2 className="h3">Circuit</h2><span className="label">4 qubits</span></div>
+                  <div className="circuit-scroll"><ProtocolCircuit wires={WIRES} columns={columns} stage={step} label={`The VQE circuit: X on q0 and q1 for Hartree–Fock, RY ${deg(theta[0])} on q2, CNOTs from q2 to q3, q0 and q1, RY ${deg(theta[1])} on q0, then measurement of all four`} /></div>
                 </div>
               )}
 
               {showSpheres && (
                 <div className="panel">
                   <div className="panel__head"><h2 className="h3">Each qubit</h2><span className="label">drag to turn them</span></div>
-                  <div className="spheres" ref={sBox} style={{ '--n': 2 }}>
+                  <div className="spheres" ref={sBox} style={{ '--n': 4 }}>
                     <canvas ref={sCanvas} className="spheres__canvas" aria-hidden="true" />
-                    {['q0: α electron bonding?', 'q1: β electron antibonding?'].map((name, q) => (
+                    {SPHERES.map((name, q) => (
                       <figure className="sphere" key={q}>
                         <div className="sphere__view" ref={(el) => { sCells.current[q] = el; }} role="img" aria-label={`${name} x ${vectors[q][0].toFixed(2)}, y ${vectors[q][1].toFixed(2)}, z ${vectors[q][2].toFixed(2)}`} />
                         <SphereCaption name={name} vector={vectors[q]} />

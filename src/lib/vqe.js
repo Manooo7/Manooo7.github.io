@@ -2,36 +2,74 @@
 // the parameter-shift gradient, a simple optimiser, a general trial circuit and the exact answer.
 // Pure functions over the State simulator; the VQE page only displays what these return.
 //
-// The hydrogen model: H2 in the STO-3G basis at a bond length of 0.735 Å, parity mapping with the
-// two-qubit symmetry reduction (the standard textbook coefficients, in hartree). Qubit order follows
-// State: qubit 0 is the left letter. q0 = "the α electron is in the bonding orbital",
-// q1 = "the β electron is in the antibonding orbital", so |10⟩ is Hartree–Fock.
+// The hydrogen model: H2 in the STO-3G basis at a bond length of 0.735 Å, Jordan–Wigner mapping, one qubit per
+// spin-orbital: q0 = σg↑, q1 = σg↓, q2 = σu↑, q3 = σu↓ (1 = occupied; qubit 0 is the left letter, as in State).
+// The coefficients are computed from scratch by scripts/h2_hamiltonian.py (integrals, then the mapping).
 import { State, seededRandom } from './quantum.js';
-import { hamMatrix } from './trotter.js';
+import { hamMatrix, parseHamiltonian } from './trotter.js';
 
+const HOP = 'With the other three XY terms: moves both electrons between σg and σu at once (the correlation Hartree–Fock misses), or swaps the spins of one electron in each (exchange).';
 export const H2_TERMS = [
-  { pauli: 'II', coef: -1.0523732, meaning: 'A constant: the part of the energy that does not depend on the qubits.' },
-  { pauli: 'ZI', coef: 0.39793742, meaning: 'Lowers the energy when the α electron sits in the bonding orbital (q0 = 1).' },
-  { pauli: 'IZ', coef: -0.39793742, meaning: 'Lowers the energy when the β electron stays out of the antibonding orbital (q1 = 0).' },
-  { pauli: 'ZZ', coef: -0.0112801, meaning: 'A small correction that depends on both qubits together.' },
-  { pauli: 'XX', coef: 0.18093119, meaning: 'Moves both electrons between bonding and antibonding together: the correlation Hartree–Fock misses.' },
+  { pauli: 'IIII', coef: -0.81054799, meaning: 'A constant: the part of the energy that does not depend on the qubits.' },
+  { pauli: 'ZIII', coef: 0.17218394, meaning: 'Mostly the bonding orbital’s energy: filling σg with the spin-up electron lowers the energy.' },
+  { pauli: 'IZII', coef: 0.17218394, meaning: 'Filling σg with the spin-down electron lowers it by the same amount.' },
+  { pauli: 'IIZI', coef: -0.22575348, meaning: 'Mostly the antibonding orbital’s energy: putting the spin-up electron in σu raises the energy.' },
+  { pauli: 'IIIZ', coef: -0.22575348, meaning: 'Putting the spin-down electron in σu raises it by the same amount.' },
+  { pauli: 'ZZII', coef: 0.16892754, meaning: 'Mostly the repulsion between the two electrons when both sit in σg.' },
+  { pauli: 'ZIZI', coef: 0.12091263, meaning: 'Mostly the repulsion between two spin-up electrons in σg and σu (Coulomb minus exchange).' },
+  { pauli: 'ZIIZ', coef: 0.16614543, meaning: 'Mostly the repulsion between a spin-up electron in σg and a spin-down one in σu.' },
+  { pauli: 'IZZI', coef: 0.16614543, meaning: 'Mostly the repulsion between a spin-down electron in σg and a spin-up one in σu.' },
+  { pauli: 'IZIZ', coef: 0.12091263, meaning: 'Mostly the repulsion between two spin-down electrons in σg and σu (Coulomb minus exchange).' },
+  { pauli: 'IIZZ', coef: 0.17464342, meaning: 'Mostly the repulsion between the two electrons when both sit in σu.' },
+  { pauli: 'XXYY', coef: -0.0452328, meaning: HOP },
+  { pauli: 'XYYX', coef: 0.0452328, meaning: HOP },
+  { pauli: 'YXXY', coef: 0.0452328, meaning: HOP },
+  { pauli: 'YYXX', coef: -0.0452328, meaning: HOP },
 ];
 
+export const H2_QUBITS = 4;
 export const H2_EXACT = -1.857275; // lowest eigenvalue of H2_TERMS (electronic energy, Ha)
-export const H2_NUCLEAR = 0.719968; // proton–proton repulsion at 0.735 Å (Ha)
+export const H2_NUCLEAR = 0.719969; // proton–proton repulsion at 0.735 Å (Ha)
 export const H2_BOND = 0.735; // Å
 export const CHEMICAL_ACCURACY = 0.0016; // Ha, about 1 kcal/mol
 export const H2_START = [2 * Math.PI / 3, Math.PI / 3]; // the optimiser's default start: 120°, 60°
 
-// Hartree–Fock: both electrons in the bonding orbital, |10⟩.
+// Hartree–Fock: both electrons in the bonding orbital σg, one spin up and one spin down: |1100⟩.
 export function h2HartreeFock() {
-  return new State(2).x(0);
+  return new State(4).x(0).x(1);
 }
 
-// The two-dial trial circuit: Hartree–Fock, then RY(θ1) on q1 and CNOT(q1 → q0) mix in the double
-// excitation |01⟩; RY(θ2) on q0 mixes in the single excitations |00⟩ and |11⟩ (wrong symmetry: the energy rises).
+// The two-dial trial circuit. From Hartree–Fock, RY(θ1) on q2 and three CNOTs move both electrons from σg to σu
+// together: cos(θ1/2)|1100⟩ + sin(θ1/2)|0011⟩ (the double excitation). RY(θ2) on q0 then adds or removes the
+// spin-up σg electron: a wrong electron count. Near Hartree–Fock that only raises the energy (θ2 = π gives H2⁺);
+// near |0011⟩ it adds a third electron (H2⁻, |1011⟩), which can lower it slightly.
 export function h2Ansatz(t1, t2) {
-  return h2HartreeFock().ry(1, t1).cx(1, 0).ry(0, t2);
+  return h2HartreeFock().ry(2, t1).cx(2, 3).cx(2, 0).cx(2, 1).ry(0, t2);
+}
+
+// The same circuit as ProtocolCircuit columns: step 1 = Hartree–Fock, 2 = the ansatz, 3 = measurement.
+export function h2Columns(t1Label, t2Label) {
+  return [
+    { step: 1, gates: [{ kind: 'X', wire: 0 }, { kind: 'X', wire: 1 }] },
+    { step: 2, gates: [{ kind: 'RY', wire: 2, label: t1Label }] },
+    { step: 2, gates: [{ kind: 'cx', control: 2, wire: 3 }] },
+    { step: 2, gates: [{ kind: 'cx', control: 2, wire: 0 }] },
+    { step: 2, gates: [{ kind: 'cx', control: 2, wire: 1 }] },
+    { step: 2, gates: [{ kind: 'RY', wire: 0, label: t2Label }] },
+    { step: 3, gates: [0, 1, 2, 3].map((q) => ({ kind: 'measure', wire: q })) },
+  ];
+}
+
+// Read a typed Hamiltonian for the VQE page: at most 4 qubits (it all runs in the browser), and an
+// identity-only input explained as a constant energy shift.
+export const VQE_MAX_QUBITS = 4;
+export function parseForVqe(text) {
+  const p = parseHamiltonian(text);
+  const cap = (n) => ({ ok: false, n: 0, terms: [], errors: [`This page takes up to ${VQE_MAX_QUBITS} qubits (it runs in your browser). Yours needs ${n}.`] });
+  if (p.ok) return p.n > VQE_MAX_QUBITS ? cap(p.n) : p;
+  const big = p.errors.map((e) => e.match(/That needs (\d+) qubits/)).find(Boolean);
+  if (big) return cap(+big[1]);
+  return { ...p, errors: p.errors.map((e) => (e.startsWith('Every term is the identity') ? 'Every term is the identity: that only shifts every energy by the same constant, so there is nothing to optimise. Add at least one X, Y or Z.' : e)) };
 }
 
 // The exact expectation ⟨ψ|H|ψ⟩ of H = Σ coef · pauli. Identity strings count as their coefficient.

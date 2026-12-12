@@ -10,17 +10,16 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import ProtocolCircuit from '../components/ProtocolCircuit.jsx';
 import LineChart from '../components/LineChart.jsx';
 import { createLandscape } from '../three/landscape.js';
-import { parseHamiltonian } from '../lib/trotter.js';
 import {
-  H2_TERMS, energy, estimateEnergy, descentStep, groundState, groundOverlap, hardwareAnsatz, seededStart, landscape, sliceDials,
+  H2_TERMS, parseForVqe, energy, estimateEnergy, descentStep, groundState, groundOverlap, hardwareAnsatz, seededStart, landscape, sliceDials,
   learningRate,
 } from '../lib/vqe.js';
 
 const SHOT_CAP = 1000;
 const MAX_STEPS = 600;
-const h2Text = H2_TERMS.map((t, i) => `${t.coef < 0 ? '-' : i ? '+' : ''} ${Math.abs(t.coef)} ${t.pauli}`).join(' ').trim();
+const h2Text = H2_TERMS.map((t) => `${t.coef} ${t.pauli}`).join('\n');
 export const EXAMPLES = [
-  { name: 'H₂ again', text: h2Text, init: '10' },
+  { name: 'H₂ again (15 terms)', text: h2Text, init: '1100' },
   { name: 'Ising, 2 qubits', text: '-1 ZZ - 0.7 XI - 0.7 IX', init: '' },
   { name: 'Heisenberg, 2 qubits', text: 'XX + YY + ZZ', init: '' },
   { name: 'Ising chain, 3 qubits', text: '-1 Z0 Z1 - 1 Z1 Z2 - 0.7 X0 - 0.7 X1 - 0.7 X2', init: '' },
@@ -41,11 +40,7 @@ export function useOwnVqe({ shots, active }) {
   const [seed, setSeed] = useState(7);
   const [batch, setBatch] = useState(false);
 
-  const parsed = useMemo(() => {
-    const p = parseHamiltonian(text);
-    // the Trotter page's wording ("a global phase") is about time evolution; here an identity term is a constant energy
-    return p.ok ? p : { ...p, errors: p.errors.map((e) => (e.startsWith('Every term is the identity') ? 'Every term is the identity: that only shifts every energy by the same constant, so there is nothing to optimise. Add at least one X, Y or Z.' : e)) };
-  }, [text]);
+  const parsed = useMemo(() => parseForVqe(text), [text]); // at most 4 qubits
   const n = parsed.ok ? parsed.n : 0;
   const terms = useMemo(() => (parsed.ok ? [...parsed.terms, { pauli: 'I'.repeat(parsed.n), coef: parsed.identityShift }] : null), [parsed]);
   const initOk = /^[01]*$/.test(initText) && (initText === '' || initText.length === n);
@@ -139,11 +134,11 @@ export function OwnControls({ own, shotLabel }) {
   const { parsed, n, ans } = own;
   return (
     <>
-      <p>VQE is not only for molecules. Type any Hamiltonian as Pauli strings, the same way as on the Trotterization page, up to 6 qubits. There is no mapping step: it is already written in qubits.</p>
+      <p>VQE is not only for molecules. Type any Hamiltonian as Pauli strings, the same way as on the Trotterization page, up to 4 qubits. There is no mapping step: it is already written in qubits.</p>
       <div className="examples">
         {EXAMPLES.map((e) => <Button key={e.name} label={e.name} variant="ghost" size="sm" onClick={() => { own.setText(e.text); own.setInitText(e.init); }} />)}
       </div>
-      <TextArea label="Hamiltonian" value={own.text} onChange={own.setText} rows={4} />
+      <TextArea label="Hamiltonian" value={own.text} onChange={own.setText} rows={6} />
       {!parsed.ok && <ul className="errors">{parsed.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       {parsed.ok && <>
         <TextInput label={`Starting bits (${n}, blank for all 0): your “Hartree–Fock”`} value={own.initText} onChange={own.setInitText} placeholder={'0'.repeat(n)} />

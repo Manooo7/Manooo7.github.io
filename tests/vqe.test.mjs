@@ -1,7 +1,7 @@
 // node tests/vqe.test.mjs
 import {
   H2_TERMS, H2_EXACT, H2_NUCLEAR, H2_BOND, CHEMICAL_ACCURACY, H2_START,
-  h2HartreeFock, h2Ansatz, energy, groundState, vqeEnergy,
+  h2HartreeFock, h2Ansatz, energy, groundState, vqeEnergy, H2_QUBITS, h2Columns, parseForVqe,
   measurementGroups, estimateEnergy, paramShiftGradient, descentStep, gradientDescent,
   hardwareAnsatz, seededStart, landscape, sliceDials, learningRate, wrapAngle, groundOverlap,
 } from '../src/lib/vqe.js';
@@ -13,35 +13,84 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 const check = (n, ok, info = '') => { if (ok) pass++; else { fail++; console.log('FAIL', n, info); } };
 
 // ---------- Task 1: the hydrogen model and the exact ground state ----------
-check('constants', H2_BOND === 0.735 && near(H2_NUCLEAR, 0.719968) && CHEMICAL_ACCURACY === 0.0016 && near(H2_START[0], 2 * Math.PI / 3) && near(H2_START[1], Math.PI / 3));
-check('terms order', H2_TERMS.map((t) => t.pauli).join() === 'II,ZI,IZ,ZZ,XX' && H2_TERMS.every((t) => typeof t.meaning === 'string' && t.meaning.length > 10));
+check('constants', H2_BOND === 0.735 && near(H2_NUCLEAR, 0.719969, 1e-6) && CHEMICAL_ACCURACY === 0.0016 && near(H2_START[0], 2 * Math.PI / 3) && near(H2_START[1], Math.PI / 3) && H2_QUBITS === 4);
+check('terms order', H2_TERMS.map((t) => t.pauli).join() === 'IIII,ZIII,IZII,IIZI,IIIZ,ZZII,ZIZI,ZIIZ,IZZI,IZIZ,IIZZ,XXYY,XYYX,YXXY,YYXX'
+  && H2_TERMS.every((t) => typeof t.meaning === 'string' && t.meaning.length > 10), H2_TERMS.map((t) => t.pauli).join());
+const COEF = { IIII: -0.81054799, ZIII: 0.17218394, IZII: 0.17218394, IIZI: -0.22575348, IIIZ: -0.22575348, ZZII: 0.16892754, IIZZ: 0.17464342,
+  IZIZ: 0.12091263, ZIIZ: 0.16614543, IZZI: 0.16614543, ZIZI: 0.12091263, XXYY: -0.0452328, XYYX: 0.0452328, YXXY: 0.0452328, YYXX: -0.0452328 };
+check('coefficients', H2_TERMS.every((t) => near(t.coef, COEF[t.pauli], 1e-8)));
 
-const basisE = [-1.063653, -0.245218, -1.836968, -1.063653];
-basisE.forEach((e, b) => check(`basis energy ${b}`, near(energy(new State(2, b), H2_TERMS), e, 1e-6), energy(new State(2, b), H2_TERMS)));
+const BASIS = { '1100': -1.836968, '0011': -0.245218, '1010': -1.244585, '0101': -1.244585, '1001': -1.063653, '0110': -1.063653,
+  '1000': -1.256339, '0100': -1.256339, '0000': 0, '1110': -1.160632, '1111': 0.214278 };
+for (const [b, e] of Object.entries(BASIS)) {
+  const v = energy(new State(4, parseInt(b, 2)), H2_TERMS);
+  check(`basis energy |${b}>`, near(v, e, 1e-6), v);
+}
 
 const hf = h2HartreeFock();
-check('hartree-fock is |10>', near(hf.re[2], 1) && near(hf.re[0], 0) && near(hf.re[1], 0) && near(hf.re[3], 0));
+check('hartree-fock is |1100>', hf.n === 4 && near(hf.re[0b1100], 1));
 const a00 = h2Ansatz(0, 0);
-check('ansatz at 0,0 is hartree-fock', [0, 1, 2, 3].every((i) => near(a00.re[i], hf.re[i], 1e-12) && near(a00.im[i], hf.im[i], 1e-12)));
+check('ansatz at 0,0 is hartree-fock', Array.from({ length: 16 }, (_, i) => i).every((i) => near(a00.re[i], hf.re[i], 1e-12) && near(a00.im[i], hf.im[i], 1e-12)));
 
-const g = groundState(H2_TERMS, 2);
-check('exact ground', near(g.energy, -1.857275, 1e-6) && near(H2_EXACT, -1.857275, 1e-9), g.energy);
+const g = groundState(H2_TERMS, 4);
+check('exact ground', near(g.energy, -1.857275, 1e-6) && near(H2_EXACT, -1.857275, 1e-9) && g.degeneracy === 1, `${g.energy} ${g.degeneracy}`);
 
 {
   let best = [Infinity, 0, 0];
-  const N = 720;
+  const N = 360;
   for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
     const a = -Math.PI + (2 * Math.PI * i) / N, b = -Math.PI + (2 * Math.PI * j) / N;
     const e = energy(h2Ansatz(a, b), H2_TERMS);
     if (e < best[0]) best = [e, a, b];
   }
-  check('ansatz reaches ground', near(best[0], g.energy, 1e-5), best[0]);
-  check('minimum location', Math.abs(best[2]) < 1e-2 && Math.abs(best[1] + 0.2269) < 0.01, best.slice(1).join());
+  check('ansatz reaches ground', near(best[0], g.energy, 1e-4), best[0]);
+  check('minimum location', Math.abs(best[2]) < 1e-2 && Math.abs(best[1] * 180 / Math.PI + 13) < 1, best.slice(1).join());
   const p = h2Ansatz(-0.22689, 0).probabilities();
-  check('ground composition', near(p[2], 0.9872, 1e-3) && near(p[1], 0.0128, 1e-3), Array.from(p).join());
+  check('ground composition', near(p[0b1100], 0.9872, 1e-3) && near(p[0b0011], 0.0128, 1e-3), Array.from(p).join());
 }
-check('totals', near(H2_EXACT + H2_NUCLEAR, -1.137307, 1e-6) && near(energy(hf, H2_TERMS) + H2_NUCLEAR, -1.117000, 1e-6));
+{
+  const r = seededRandom(5);
+  let worst = 0;
+  for (let k = 0; k < 10; k++) {
+    const st = h2Ansatz((r() * 2 - 1) * Math.PI, 0);
+    const nOp = [0, 1, 2, 3].reduce((acc, q) => acc + (1 - st.expectPauli('IIII'.slice(0, q) + 'Z' + 'IIII'.slice(q + 1))) / 2, 0);
+    worst = Math.max(worst, Math.abs(nOp - 2));
+  }
+  check('electron number stays 2', worst < 1e-12, worst);
+}
+check('theta2 removes an electron', near(energy(h2Ansatz(0, Math.PI), H2_TERMS), -1.256339, 1e-6), energy(h2Ansatz(0, Math.PI), H2_TERMS));
+{
+  // the facts the step-3 and step-6 copy states
+  const D = Math.PI / 180, E = (a, b) => energy(h2Ansatz(a * D, b * D), H2_TERMS);
+  let worst = Infinity;
+  for (let a = -60; a <= 60; a += 5) for (let b = -180; b <= 180; b += 5) worst = Math.min(worst, E(a, b) - E(a, 0));
+  check('theta2 only raises the energy near Hartree-Fock', worst > -1e-12, worst);
+  check('far from Hartree-Fock theta2 can add an electron and lower the energy', E(180, 180) < E(180, 0) && near(E(180, 180), -0.353325, 1e-5), `${E(180, 0)} ${E(180, 180)}`);
+  const N = 72, z = [];
+  for (let i = 0; i < N; i++) { z.push([]); for (let j = 0; j < N; j++) z[i].push(E(-180 + (360 * i) / N, -180 + (360 * j) / N)); }
+  let minima = 0;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    let isMin = true;
+    for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) if (z[(i + di + N) % N][(j + dj + N) % N] < z[i][j]) isMin = false;
+    if (isMin) minima++;
+  }
+  check('the H2 landscape has a single valley', minima === 1, minima);
+}
+check('exchange weight', near(4 * Math.abs(H2_TERMS.find((t) => t.pauli === 'XXYY').coef), 0.180931, 1e-6));
+check('totals', near(H2_EXACT + H2_NUCLEAR, -1.137306, 2e-6) && near(energy(hf, H2_TERMS) + H2_NUCLEAR, -1.116999, 2e-6));
 check('vqeEnergy is the one-dial energy', near(vqeEnergy(0.7), energy(h2Ansatz(0.7, 0), H2_TERMS), 1e-12));
+{
+  const cols = h2Columns('0°', '0°');
+  check('h2Columns', Array.isArray(cols) && cols.every((c) => Array.isArray(c.gates) && [1, 2, 3].includes(c.step)) && cols.some((c) => c.step === 3 && c.gates.length === 4));
+}
+{
+  const big = parseForVqe('1 ZZZZZ');
+  check('parseForVqe cap', !big.ok && big.errors[0].startsWith('This page takes up to 4 qubits') && big.errors[0].includes('5'), JSON.stringify(big.errors));
+  const id = parseForVqe('2 IIII');
+  check('parseForVqe identity', !id.ok && id.errors[0].includes('constant'), JSON.stringify(id.errors));
+  const ok = parseForVqe('-1 ZZ');
+  check('parseForVqe ok', ok.ok && ok.n === 2);
+}
 
 // groundState on small known cases; the vector satisfies H v = E v
 function residual(terms, n, gs) {
@@ -62,7 +111,7 @@ const CASES = [
   { name: 'heisenberg', n: 2, terms: [{ pauli: 'XX', coef: 1 }, { pauli: 'YY', coef: 1 }, { pauli: 'ZZ', coef: 1 }], e: -3 },
   { name: 'field plus XX', n: 2, terms: [{ pauli: 'ZI', coef: 1 }, { pauli: 'IZ', coef: 1 }, { pauli: 'XX', coef: 0.5 }], e: -Math.sqrt(4.25) },
   { name: 'single Y', n: 1, terms: [{ pauli: 'Y', coef: 1 }], e: -1 },
-  { name: 'H2', n: 2, terms: H2_TERMS, e: -1.857275 },
+  { name: 'H2', n: 4, terms: H2_TERMS, e: -1.857275 },
 ];
 for (const c of CASES) {
   const gs = groundState(c.terms, c.n);
@@ -79,7 +128,8 @@ for (const c of CASES) {
 // ---------- Task 2: measurement, optimiser, general trial circuit, landscapes ----------
 {
   const gr = measurementGroups(H2_TERMS);
-  check('groups for H2', JSON.stringify(gr) === JSON.stringify([{ basis: 'ZZ', indices: [1, 2, 3] }, { basis: 'XX', indices: [4] }]), JSON.stringify(gr));
+  check('groups for H2', gr.length === 5 && gr[0].basis === 'ZZZZ' && JSON.stringify(gr[0].indices) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    && gr.slice(1).every((x, k) => x.indices.length === 1 && x.indices[0] === 11 + k && x.basis === H2_TERMS[11 + k].pauli), JSON.stringify(gr));
   const g3 = measurementGroups([{ pauli: 'XX', coef: 1 }, { pauli: 'YY', coef: 1 }, { pauli: 'ZZ', coef: 1 }]);
   check('groups with Y', g3.length === 3 && g3[1].basis === 'YY', JSON.stringify(g3));
   const gi = measurementGroups([{ pauli: 'ZI', coef: 1 }, { pauli: 'IX', coef: 1 }]);
@@ -172,7 +222,7 @@ check('sliceDials', JSON.stringify(sliceDials(4, [5, 5])) === '[3,2]' && JSON.st
 }
 
 // ---------- final-review fixes ----------
-check('learning rate for H2 is 0.4', near(learningRate(H2_TERMS), 0.4, 1e-12));
+check('learning rate for H2', near(learningRate(H2_TERMS), 0.4 / H2_TERMS.slice(1).reduce((x, t) => x + Math.abs(t.coef), 0), 1e-12));
 check('learning rate scales down', near(learningRate([{ pauli: 'ZZ', coef: -3 }, { pauli: 'XI', coef: -2 }, { pauli: 'IX', coef: -2 }, { pauli: 'II', coef: 100 }]), 0.4 / 7, 1e-12));
 {
   const s1 = runOwn('-3 ZZ - 2 XI - 2 IX', { layers: 2 }, 600);
@@ -199,7 +249,7 @@ check('wrapAngle', near(wrapAngle(347 * Math.PI / 180), -13 * Math.PI / 180, 1e-
   const zz = groundState([{ pauli: 'ZZ', coef: 1 }], 2);
   check('degenerate ground space', zz.degeneracy === 2 && near(zz.energy, -1, 1e-9), zz.degeneracy);
   check('overlap with degenerate ground space', near(groundOverlap(zz, new State(2, 1)), 1, 1e-9) && near(groundOverlap(zz, new State(2, 2)), 1, 1e-9) && near(groundOverlap(zz, new State(2, 0)), 0, 1e-9));
-  const h = groundState(H2_TERMS, 2);
+  const h = groundState(H2_TERMS, 4);
   check('H2 ground is not degenerate', h.degeneracy === 1 && near(groundOverlap(h, h2Ansatz(-0.22689, 0)), 1, 1e-4));
   const y = groundState([{ pauli: 'Y', coef: 1 }], 1);
   check('complex ground overlap', y.degeneracy === 1 && near(groundOverlap(y, new State(1).h(0).sdg(0)), 1, 1e-9));

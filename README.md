@@ -8,7 +8,7 @@ Eight pages, built with React, the Astryx design system and Three.js:
 - `/dense-coding/`: superdense coding in five steps. Pick two bits, watch Alice's gate change only the pair's correlations, send her one qubit and watch Bob read both bits.
 - `/qpe/`: quantum phase estimation step by step. Choose the hidden phase φ and 1 to 6 counting qubits, then walk through prepare, Hadamards, phase kickback (one controlled gate at a time), the inverse QFT and measurement.
 - `/trotter/`: Trotterization in six steps: why it is needed (exact vs Trotter paths on a 3D Bloch sphere), the first- and second-order formulas with their error scaling, building R_XX, R_YY and R_ZZ, the transverse-field Ising chain on 1 to 6 qubits with your J and h, and any Hamiltonian you type (up to 6 qubits).
-- `/vqe/`: the variational quantum eigensolver in eight steps: one picture of the whole algorithm, the hydrogen molecule mapped to 2 qubits, Hartree–Fock, a two-dial ansatz, measuring the energy with shots, a 3D energy landscape, the optimiser with the parameter-shift rule, and the same loop on any Hamiltonian you type.
+- `/vqe/`: the variational quantum eigensolver in eight steps: one picture of the whole algorithm, the hydrogen molecule on 4 qubits (Jordan–Wigner, 15 terms), Hartree–Fock, a two-dial ansatz, measuring the energy with shots, a 3D energy landscape, the optimiser with the parameter-shift rule, and the same loop on any Hamiltonian you type (up to 4 qubits).
 - `/composer/`: a circuit composer for 1 to 6 qubits. Place gates by clicking or dragging, then read the state vector equation, every probability, and each qubit on its own Bloch sphere. The circuit is saved in the address, so a link shares it.
 
 ## Run it
@@ -31,6 +31,7 @@ Eight pages, built with React, the Astryx design system and Three.js:
 - `src/lib/quantum.js`: the exact state-vector simulator (qubit 0 is the leftmost ket digit)
 - `src/lib/circuit.js`: the composer's circuit model and state formatting
 - `src/lib/protocols.js`: teleportation and superdense coding, stage by stage (tests in `tests/protocols.test.mjs`)
+- `scripts/h2_hamiltonian.py`: computes the H₂ coefficients from scratch (STO-3G integrals, Jordan–Wigner); needs Python with numpy and scipy
 - `src/lib/vqe.js`: VQE: the H₂ model, energies, shot estimates, parameter-shift gradient, optimiser, general trial circuit, exact ground state (tests in `tests/vqe.test.mjs`)
 - `src/three/landscape.js`, `src/components/VqeDiagram.jsx`: the 3D energy landscape and the one-picture algorithm diagram
 - `src/styles/chart.css`: the line-chart styles shared by Trotterization and VQE

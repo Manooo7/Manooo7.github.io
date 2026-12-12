@@ -3,9 +3,9 @@
 // by the loop. Every box is a button that jumps to its step; the current step's boxes light up.
 const BOXES = {
   molecule: { steps: [0], title: 'H₂ molecule', line: '2 electrons, 4 spin-orbitals', own: ['Your Hamiltonian', 'typed in step 8'] },
-  mapping: { steps: [0], title: 'Mapping', line: 'parity: 4 qubits, symmetry leaves 2', own: ['No mapping', 'already Pauli strings'] },
-  hamiltonian: { steps: [0], title: 'Qubit Hamiltonian', line: 'H = Σ cᵢ Pᵢ, 5 terms', own: ['Qubit Hamiltonian', 'H = Σ cᵢ Pᵢ'] },
-  hf: { steps: [1], title: 'Hartree–Fock start', line: '|00⟩ → X → |10⟩', own: ['Starting bits', 'your choice'] },
+  mapping: { steps: [0], title: 'Mapping', line: 'Jordan–Wigner: 4 spin-orbitals, 4 qubits', own: ['No mapping', 'already Pauli strings'] },
+  hamiltonian: { steps: [0], title: 'Qubit Hamiltonian', line: 'H = Σ cᵢ Pᵢ, 15 terms', own: ['Qubit Hamiltonian', 'H = Σ cᵢ Pᵢ'] },
+  hf: { steps: [1], title: 'Hartree–Fock start', line: '|0000⟩ → X X → |1100⟩', own: ['Starting bits', 'your choice'] },
   ansatz: { steps: [2], title: 'Ansatz U(θ)', line: 'a circuit with dials', own: ['Ansatz U(θ)', 'rotation layers and CNOT links'] },
   measure: { steps: [3], title: 'Measure', line: 'each Pᵢ, many shots' },
   energy: { steps: [3, 4], title: 'Energy', line: 'E(θ) = Σ cᵢ ⟨Pᵢ⟩' },

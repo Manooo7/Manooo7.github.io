@@ -137,7 +137,7 @@ const qpe = qpeDistribution;
     best = Math.min(best, vqeEnergy(th));
   }
   check('H2 ground energy about -1.8573 Ha', near(best, -1.857275, 1e-4), best.toFixed(6));
-  check('H2 terms list', H2_TERMS.length === 5);
+  check('H2 terms list', H2_TERMS.length === 15);
 }
 
 // Sampling respects probabilities
