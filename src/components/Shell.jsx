@@ -11,6 +11,7 @@ const LINKS = [
   { href: 'dense-coding/', key: 'dense', label: 'Dense coding', short: 'Dense' },
   { href: 'qpe/', key: 'qpe', label: 'Phase estimation', short: 'QPE' },
   { href: 'trotter/', key: 'trotter', label: 'Trotterization', short: 'Trotter' },
+  { href: 'vqe/', key: 'vqe', label: 'VQE' },
   { href: '#about', key: 'about', label: 'About', homeOnly: true },
   { href: '#research', key: 'research', label: 'Research', homeOnly: true },
 ];
@@ -68,6 +69,7 @@ export function SiteFooter({ root = './' }) {
             <a href={`${root}dense-coding/`}>Superdense coding</a>
             <a href={`${root}qpe/`}>Phase estimation</a>
             <a href={`${root}trotter/`}>Trotterization</a>
+            <a href={`${root}vqe/`}>Variational quantum eigensolver</a>
             <a href={`${root}#about`}>About</a>
             <a href={`${root}#research`}>Research</a>
             <a href="https://www.linkedin.com/in/manohar-ghosh-259009289/" target="_blank" rel="noopener noreferrer">LinkedIn</a>

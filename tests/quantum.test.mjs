@@ -1,6 +1,6 @@
 // Run with: node tests/quantum.test.mjs
 import { State, qpeDistribution, fromBloch, gcd, modPow, periodFindingDistribution, classicalPeriod, convergents, seededRandom } from '../src/lib/quantum.js';
-import { H2_TERMS, vqeEnergy } from '../src/lib/vqe-model.js';
+import { H2_TERMS, vqeEnergy } from '../src/lib/vqe.js';
 
 let failed = 0, passed = 0;
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;

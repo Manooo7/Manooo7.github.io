@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
 // Pages: the scroll world (/), the Bloch sphere (/bloch/), the circuit composer (/composer/), phase estimation (/qpe/),
-// Trotterization (/trotter/), teleportation (/teleport/) and superdense coding (/dense-coding/).
+// Trotterization (/trotter/), teleportation (/teleport/), superdense coding (/dense-coding/) and VQE (/vqe/).
 export default defineConfig({
   plugins: [react()],
   base: './',
@@ -17,6 +17,7 @@ export default defineConfig({
         trotter: resolve(import.meta.dirname, 'trotter/index.html'),
         teleport: resolve(import.meta.dirname, 'teleport/index.html'),
         denseCoding: resolve(import.meta.dirname, 'dense-coding/index.html'),
+        vqe: resolve(import.meta.dirname, 'vqe/index.html'),
       },
     },
   },

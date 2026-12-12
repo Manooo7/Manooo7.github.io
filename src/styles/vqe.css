@@ -1,0 +1,57 @@
+/* /vqe/: the algorithm picture across the top, then the steps on the left and the circuit, spheres,
+   measurements, landscape and charts on the right. Shares steps.css, protocols.css and chart.css. */
+.vqe__picture { display: grid; gap: var(--space-md); padding: var(--space-lg); margin-top: var(--space-md); }
+
+/* the algorithm in one picture */
+.vd { margin: 0; display: grid; gap: var(--space-xs); }
+.vd-problem, .vd-row { display: flex; align-items: stretch; gap: var(--space-xs); }
+.vd-loop { display: grid; grid-template-columns: minmax(0, 3fr) auto minmax(0, 2fr); gap: var(--space-xs); align-items: stretch; }
+.vd-zone { border: 2px dashed var(--ink); padding: var(--space-sm); display: grid; gap: var(--space-xs); align-content: start; margin: 0; }
+.vd-zone__name { font: 500 13px/1.2 var(--font-body); color: var(--ink-2); }
+.vd-box { flex: 1 1 0; min-width: 0; min-height: 44px; text-align: left; border: 2px solid var(--ink); border-radius: 0; background: var(--color-plate-ink); color: var(--ink); padding: var(--space-xs) var(--space-sm); display: grid; gap: var(--space-3xs); align-content: start; cursor: pointer; font: inherit; transition: opacity .2s, border-color .2s, background-color .2s; }
+.vd-box b { font: 500 15px/1.2 var(--font-body); }
+.vd-box span { font-size: 12.5px; line-height: 1.35; color: var(--color-muted); }
+.vd-box.is-later { opacity: .45; }
+.vd-box.is-now { border-color: var(--signal); box-shadow: inset 0 0 0 1px var(--signal); background: color-mix(in oklab, var(--signal) 14%, var(--color-plate-ink)); }
+.vd-box:hover { opacity: 1; border-color: var(--signal); }
+.vd-arrow { position: relative; flex: 0 0 20px; align-self: center; height: 2px; background: var(--ink); }
+.vd-arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 8px solid var(--ink); border-right: 0; }
+.vd-arrow--down { justify-self: center; width: 2px; height: 20px; flex-basis: 20px; }
+.vd-arrow--down::after { right: auto; left: -5px; top: auto; bottom: -1px; border: 6px solid transparent; border-top: 8px solid var(--ink); border-bottom: 0; }
+.vd-back { display: flex; align-items: center; gap: var(--space-sm); font-size: 14px; color: var(--ink-2); margin: 0; }
+.vd-arrow--back { flex: 0 0 48px; background: var(--signal); }
+.vd-arrow--back::after { right: auto; left: -1px; border: 6px solid transparent; border-right: 8px solid var(--signal); border-left: 0; }
+
+/* step text */
+.act--dials { display: grid; gap: var(--space-sm); }
+.cases td.terms__meaning { font-family: var(--font-body); }
+
+/* measured terms on a −1..+1 scale: ink tick = exact, orange = measured ± error */
+.scale { position: relative; display: block; width: 120px; height: 18px; }
+.scale::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; border-top: 1px solid var(--line-2); }
+.scale__exact { position: absolute; top: 1px; bottom: 1px; width: 2px; transform: translateX(-50%); background: var(--ink); }
+.scale__err { position: absolute; top: 8px; height: 2px; background: var(--signal); }
+.scale__dot { position: absolute; top: 5px; width: 8px; height: 8px; transform: translateX(-50%); background: var(--signal); }
+
+/* the landscape */
+.land { position: relative; aspect-ratio: 4 / 3; touch-action: pan-y; cursor: grab; }
+.land__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+@media (max-width: 700px) {
+  .vqe__picture { padding: var(--space-md); }
+  .vd-problem, .vd-row { flex-direction: column; }
+  .vd-box { flex: 0 0 auto; }
+  .vd-loop { grid-template-columns: minmax(0, 1fr); }
+  .vd-problem > .vd-arrow, .vd-row > .vd-arrow, .vd-loop > .vd-arrow { align-self: center; justify-self: center; width: 2px; height: 16px; flex: 0 0 16px; }
+  .vd-problem > .vd-arrow::after, .vd-row > .vd-arrow::after, .vd-loop > .vd-arrow::after { right: auto; left: -5px; top: auto; bottom: -1px; border: 6px solid transparent; border-top: 8px solid var(--ink); border-bottom: 0; }
+}
+
+/* step 8: your own Hamiltonian */
+.vqe .examples { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.vqe .errors { margin: 0; padding-left: var(--space-md); color: var(--color-accent-deep); font-size: 14px; }
+.vqe p.errors { padding-left: 0; }
+.vqe .facts { margin: 0; display: grid; border-top: 1px solid var(--line); }
+.vqe .facts > div { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: var(--space-md); padding: var(--space-xs) 0; border-bottom: 1px solid var(--line); }
+.vqe .facts dt { font-weight: 500; font-size: 14px; }
+.vqe .facts dd { margin: 0; }
+.slice-dials { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); gap: var(--space-sm); }

@@ -7,12 +7,22 @@
 //            'cx'                          CNOT from `control` onto `wire`
 //            'measure'                     a meter; the wire carries a classical bit afterwards
 //            'cX' | 'cZ'                   X or Z on `wire`, switched by the bit measured on wire `classical`
+//            'RY' | 'RZ'                   a rotation box; `label` (an angle) is shown as RY(label)
+//            'cz'                          CZ between `control` and `wire` (two dots)
+//   Any box gate may carry `label`; boxes widen to fit and columns widen with them.
 const ROW = 46, COL = 62, LEFT = 74;
 
+const boxText = (g) => (g.kind === 'RY' || g.kind === 'RZ') && g.label ? `${g.kind}(${g.label})` : g.label ?? g.kind;
+const boxWidth = (text) => Math.max(34, 8 * text.length + 14);
+const isBox = (g) => !['cx', 'cz', 'measure', 'cX', 'cZ'].includes(g.kind);
+
 export default function ProtocolCircuit({ wires, columns, stage, label }) {
-  const W = LEFT + columns.length * COL + 30, H = wires.length * ROW + 18;
+  // each column is as wide as its widest box plus a gap (at least COL)
+  const widths = columns.map((col) => Math.max(COL, ...col.gates.filter(isBox).map((g) => boxWidth(boxText(g)) + 24)));
+  const starts = widths.reduce((acc, w, i) => [...acc, acc[i] + w], [LEFT]);
+  const W = starts[columns.length] + 30, H = wires.length * ROW + 18;
   const y = (q) => 12 + q * ROW + ROW / 2;
-  const x = (c) => LEFT + c * COL + COL / 2;
+  const x = (c) => starts[c] + widths[c] / 2;
   const state = (col) => (col.step < stage ? 'done' : col.step === stage ? 'now' : 'later');
   // the column where each wire is measured (it carries a classical bit from there on)
   const measuredAt = wires.map((_, q) => columns.findIndex((col) => col.gates.some((g) => g.kind === 'measure' && g.wire === q)));
@@ -55,6 +65,15 @@ function Gate({ g, cx, y }) {
       </g>
     );
   }
+  if (g.kind === 'cz') {
+    return (
+      <g>
+        <line x1={cx} y1={y(g.control)} x2={cx} y2={cy} className="qc-link" />
+        <circle cx={cx} cy={y(g.control)} r={5} className="qc-dot" />
+        <circle cx={cx} cy={cy} r={5} className="qc-dot" />
+      </g>
+    );
+  }
   if (g.kind === 'measure') {
     return (
       <g>
@@ -76,13 +95,14 @@ function Gate({ g, cx, y }) {
       </g>
     );
   }
-  return <Box cx={cx} cy={cy} label={g.kind} />;
+  return <Box cx={cx} cy={cy} label={boxText(g)} />;
 }
 
 function Box({ cx, cy, label }) {
+  const w = boxWidth(label);
   return (
     <g>
-      <rect x={cx - 17} y={cy - 17} width={34} height={34} className="qc-box" />
+      <rect x={cx - w / 2} y={cy - 17} width={w} height={34} className="qc-box" />
       <text x={cx} y={cy + 5} textAnchor="middle" className={`qc-glyph${label.length > 1 ? ' qc-glyph--small' : ''}`}>{label}</text>
     </g>
   );
