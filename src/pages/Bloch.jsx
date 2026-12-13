@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Slider } from '@astryxdesign/core/Slider';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
@@ -6,7 +6,7 @@ import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { Switch } from '@astryxdesign/core/Switch';
 import { SiteHeader, SiteFooter } from '../components/Shell.jsx';
 import { createBlochStage } from '../three/blochStage.js';
-import { gateRotation } from '../three/blochModel.js';
+import { gatePath } from '../lib/rotation.js';
 import { equation } from '../lib/circuit.js';
 import { State } from '../lib/quantum.js';
 
@@ -44,16 +44,23 @@ export default function Bloch() {
   const canvasRef = useRef(null);
   const stageRef = useRef(null);
   const [vec, setVec] = useState([0, 0, 1]);
-  const [history, setHistory] = useState([]); // [{label, before}]
+  // the route: where it starts (|0⟩, a "Start from" state, or wherever the arrow was dragged or slid) and the gates since
+  const [start, setStart] = useState([0, 0, 1]);
+  const [history, setHistory] = useState([]); // [{ label, type, angle, before }]
   const [axis, setAxis] = useState('RY');
   const [angle, setAngle] = useState(45);
   const [guides, setGuides] = useState(true);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // with reduced motion nothing glides, so there is nothing for a Play button to do
+  const [reduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
     const stage = createBlochStage(canvasRef.current, {
-      onChange: (v) => setVec(v.slice()),
+      onChange: (v, fromUser) => {
+        setVec(v.slice());
+        if (fromUser) { setStart(v.slice()); setHistory([]); } // a drag starts a new route
+      },
       onDragState: setDragging,
     });
     stageRef.current = stage;
@@ -65,15 +72,28 @@ export default function Bloch() {
   const alpha = Math.cos(theta / 2);
   const beta = [Math.sin(theta / 2) * Math.cos(phi), Math.sin(theta / 2) * Math.sin(phi)];
 
-  const setAngles = useCallback((t, p) => { stageRef.current?.set(vecOf(rad(t), rad(p))); }, []);
+  // moving the sliders also starts a new route from the point they set
+  const startAt = useCallback((v) => { stageRef.current?.set(v); setStart(v); setHistory([]); }, []);
+  const setAngles = useCallback((t, p) => startAt(vecOf(rad(t), rad(p))), [startAt]);
+
+  const route = useMemo(() => gatePath(start, history), [start, history]);
+  // draw the whole route whenever it changes (animations draw their own frames while they run)
+  useEffect(() => { if (!busy) stageRef.current?.setPath(route.path, route.marks); }, [route, busy]);
 
   async function apply(type, label, a) {
     if (busy) return;
     const before = stageRef.current.vector;
+    const gate = { label, type, angle: a, before };
+    const next = gatePath(start, [...history, gate]);
     setBusy(true);
-    const [ax, ang] = gateRotation(type, a);
-    await stageRef.current.rotate(ax, ang);
-    setHistory((h) => [...h, { label, before }]);
+    const done = await stageRef.current.animatePath(next.path, next.marks, route.path.length - 1);
+    if (done) setHistory((h) => [...h, gate]);
+    setBusy(false);
+  }
+  async function play() {
+    if (busy || !history.length) return;
+    setBusy(true);
+    await stageRef.current.animatePath(route.path, route.marks, 0);
     setBusy(false);
   }
   function undo() {
@@ -82,7 +102,7 @@ export default function Bloch() {
     stageRef.current.set(last.before);
     setHistory((h) => h.slice(0, -1));
   }
-  function reset() { stageRef.current.set([0, 0, 1]); setHistory([]); }
+  function reset() { startAt([0, 0, 1]); }
 
   const eq = equation(State.fromAmplitudes(1, [[alpha, 0], beta]));
 
@@ -157,7 +177,7 @@ export default function Bloch() {
               <h2 className="blk">Start from</h2>
               <div className="gate-row">
                 {PRESETS.map((p) => (
-                  <Button key={p.label} label={p.label} variant="ghost" onClick={() => { stageRef.current.set(p.v); setHistory([]); }} isDisabled={busy} />
+                  <Button key={p.label} label={p.label} variant="ghost" onClick={() => startAt(p.v)} isDisabled={busy} />
                 ))}
               </div>
             </div>
@@ -166,11 +186,12 @@ export default function Bloch() {
               <div className="hist-head">
                 <h2 className="blk">Gates applied</h2>
                 <div className="hist-actions">
+                  {!reduceMotion && <Button label="Play the path" variant="secondary" size="sm" onClick={play} isDisabled={!history.length || busy} />}
                   <Button label="Undo" variant="secondary" size="sm" onClick={undo} isDisabled={!history.length || busy} />
                   <Button label="Reset to |0⟩" variant="secondary" size="sm" onClick={reset} isDisabled={busy} />
                 </div>
               </div>
-              <p className="hist mono">{history.length ? history.map((h) => h.label).join(' → ') : 'None yet. Press a gate to see its path on the sphere.'}</p>
+              <p className="hist mono">{history.length ? history.map((h) => h.label).join(' → ') : 'None yet. Press a gate: the orange line keeps every gate’s path.'}</p>
               <Switch label="Show the θ and φ guides" value={guides} onChange={(on) => { setGuides(on); stageRef.current?.setGuides(on); }} />
             </div>
           </section>

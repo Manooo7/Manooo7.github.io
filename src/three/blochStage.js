@@ -1,8 +1,10 @@
 // The interactive Bloch sphere for /bloch/: drag the red tip (or anywhere on the ball) to set the
-// state; drag outside it to turn the view; gates rotate the arrow along their real path.
+// state; drag outside it to turn the view; gates rotate the arrow along their real path, and the whole route
+// since its start stays drawn as one line (ink dots where each gate ends).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createBlochModel, fromThree, rotateVec, COLORS } from './blochModel.js';
+import { createBlochModel, fromThree, toThree, COLORS } from './blochModel.js';
+import { pointAlong } from '../lib/circuit.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -38,6 +40,29 @@ export function createBlochStage(canvas, { onChange = () => {}, onDragState = ()
 
   const model = createBlochModel({ radius: 1 });
   scene.add(model.group);
+
+  // the route: an orange line and ink dots at each gate's end
+  const routeLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: COLORS.signal, transparent: true, opacity: 0.85 }));
+  const routeDots = new THREE.Group();
+  const dotGeometry = new THREE.SphereGeometry(0.03, 12, 8);
+  const dotMaterial = new THREE.MeshBasicMaterial({ color: COLORS.ink });
+  scene.add(routeLine, routeDots);
+  // draw path[0..upto] (upto may be fractional while the arrow moves), with the dots already passed
+  function drawRoute(path, marks, upto = path.length - 1) {
+    const whole = Math.floor(upto);
+    const pts = path.slice(0, whole + 1).map((v) => toThree(v));
+    if (upto > whole) pts.push(toThree(pointAlong(path, upto)));
+    routeLine.geometry.dispose();
+    routeLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.length > 1 ? pts : []);
+    routeDots.clear();
+    for (const i of marks) {
+      if (i > upto + 1e-9) break;
+      const d = new THREE.Mesh(dotGeometry, dotMaterial);
+      d.position.copy(toThree(path[i]));
+      routeDots.add(d);
+    }
+  }
+  function clearRoute() { drawRoute([], []); }
   // a hidden sphere slightly bigger than the shell catches drags anywhere on the ball
   const pickSphere = new THREE.Mesh(new THREE.SphereGeometry(1.0, 48, 32), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
   scene.add(pickSphere);
@@ -78,8 +103,8 @@ export function createBlochStage(canvas, { onChange = () => {}, onDragState = ()
       controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
       onDragState(true);
-      cancelAnimationFrame(anim);
-      model.clearTrail();
+      stopAnim();
+      clearRoute();
       set(vectorFromPointer(), true);
       e.preventDefault();
     }
@@ -109,25 +134,34 @@ export function createBlochStage(canvas, { onChange = () => {}, onDragState = ()
     onChange(v, fromUser);
   }
 
-  // animate a rotation about an axis (a gate), drawing its path
-  let anim = 0;
-  function rotate(axis, angle, { duration = 900 } = {}) {
+  // move the arrow along path[from..end] with the line growing behind it; resolves true at the end, false if stopped
+  let anim = 0, finish = null;
+  function stopAnim() {
     cancelAnimationFrame(anim);
-    const start = model.vector;
-    const end = rotateVec(start, axis, angle);
-    if (reduced() || Math.abs(angle) < 1e-9) { model.clearTrail(); set(end); return Promise.resolve(end); }
-    model.clearTrail();
-    const ms = duration * Math.min(1, 0.45 + Math.abs(angle) / Math.PI * 0.55);
+    anim = 0;
+    if (finish) { const f = finish; finish = null; f(false); } // stopped early: resolves false
+  }
+  function animatePath(path, marks, from = 0) {
+    stopAnim();
+    const last = path.length - 1;
+    from = Math.max(0, Math.min(from, last));
+    if (reduced() || from >= last) { drawRoute(path, marks); set(path[last]); return Promise.resolve(true); }
+    // about 0.9 s for one gate, quicker per gate for a long replay, never more than 4 s
+    const ms = Math.min(4000, Math.max(900, (last - from) * 22));
     return new Promise((resolve) => {
-      const t0 = performance.now();
+      finish = resolve;
+      let t0 = null;
+      drawRoute(path, marks, from);
+      model.setVector(path[from]);
       const step = (now) => {
-        const k = Math.min(1, (now - t0) / ms);
+        if (t0 === null) t0 = now;
+        const k = Math.max(0, Math.min(1, (now - t0) / ms));
         const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-        const v = rotateVec(start, axis, angle * e);
-        model.setVector(v);
-        model.pushTrail(v);
+        const at = from + (last - from) * e;
+        drawRoute(path, marks, at);
+        model.setVector(pointAlong(path, at));
         if (k < 1) anim = requestAnimationFrame(step);
-        else { set(end); resolve(end); }
+        else { anim = 0; finish = null; set(path[last]); resolve(true); }
       };
       anim = requestAnimationFrame(step);
     });
@@ -158,8 +192,9 @@ export function createBlochStage(canvas, { onChange = () => {}, onDragState = ()
   loop();
 
   return {
-    set: (v) => { cancelAnimationFrame(anim); model.clearTrail(); set(v); },
-    rotate,
+    set: (v) => { stopAnim(); clearRoute(); set(v); },
+    setPath: (path, marks) => drawRoute(path, marks),
+    animatePath,
     get vector() { return model.vector; },
     resetView() { camera.position.set(3.4, 2.2, 4.6); controls.target.set(0, 0, 0); controls.update(); },
     setGuides: (on) => model.setGuides(on),
@@ -167,6 +202,7 @@ export function createBlochStage(canvas, { onChange = () => {}, onDragState = ()
       cancelAnimationFrame(raf); cancelAnimationFrame(anim); ro.disconnect(); io.disconnect(); controls.dispose();
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp);
+      routeLine.geometry.dispose(); routeLine.material.dispose(); dotGeometry.dispose(); dotMaterial.dispose();
       model.dispose(); renderer.dispose();
     },
     COLORS,

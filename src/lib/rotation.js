@@ -31,3 +31,18 @@ export function gateRotation(type, angleDeg = 90) {
     default: return [[0, 0, 1], 0];
   }
 }
+
+// The Bloch sphere page's whole route: from `start`, each gate turns the arrow about its axis, sampled in
+// `samples` steps. `marks` are the indices where each gate ends (each is exactly the gate's full turn).
+export function gatePath(start, gates = [], samples = 24) {
+  const path = [start.slice()];
+  const marks = [];
+  let v = start;
+  for (const g of gates) {
+    const [axis, angle] = gateRotation(g.type, g.angle ?? 90);
+    for (let k = 1; k <= samples; k++) path.push(rotateVec(v, axis, (angle * k) / samples));
+    v = path[path.length - 1];
+    marks.push(path.length - 1);
+  }
+  return { path, marks };
+}
