@@ -64,6 +64,7 @@
 .out { border: 1px solid var(--line); border-radius: 0; background: var(--color-plate); padding: var(--space-lg); display: grid; gap: var(--space-md); align-content: start; min-width: 0; }
 .out--bloch { grid-column: 1 / -1; }
 .out__head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.out__tools { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .state-eq { font: 500 clamp(18px, 1.7vw, 23px)/1.5 var(--mono); margin: 0; overflow-wrap: anywhere; }
 .small { font-size: 14px; margin: 0; }
 .amp-table { max-height: 320px; overflow: auto; border-top: 1px solid var(--line); }

@@ -1,5 +1,7 @@
 // node tests/composer.test.mjs
-import { addGate, removeGate, setQubits, simulate, equation, terms, encode, decode, niceComplex, isFree, COLUMNS } from '../src/lib/circuit.js';
+import { addGate, removeGate, setQubits, simulate, equation, terms, encode, decode, niceComplex, isFree, COLUMNS, trajectories, pointAlong } from '../src/lib/circuit.js';
+import { seededRandom } from '../src/lib/quantum.js';
+import { rotateVec, H_AXIS } from '../src/lib/rotation.js';
 
 let pass = 0, fail = 0;
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
@@ -79,6 +81,98 @@ const build = (n, gates) => gates.reduce((c, g) => addGate(c, g), { qubits: n, g
   const a = simulate(c).probabilities(), b = simulate(d).probabilities();
   check('encode/decode keeps the state', a.every((x, i) => near(x, b[i])) && d.gates.length === 3);
   check('decode rubbish is safe', decode('zz;??') !== undefined);
+}
+
+// ---------- trajectories: each qubit's path through the circuit ----------
+{
+  const len = (v) => Math.hypot(...v);
+  const close = (a, b, e = 1e-9) => a.length === b.length && a.every((x, i) => near(x, b[i], e));
+
+  // an empty circuit has one point per qubit and nothing else
+  const e = trajectories({ qubits: 2, gates: [] });
+  check('trajectory empty paths', JSON.stringify(e.paths) === '[[[0,0,1]],[[0,0,1]]]', JSON.stringify(e.paths));
+  check('trajectory empty marks and steps', JSON.stringify(e.marks) === '[[],[]]' && e.steps.length === 0);
+
+  // random circuits: every step ends exactly where the simulator says, all paths share one timeline, no jumps
+  const rand = seededRandom(11);
+  const singles = ['H', 'X', 'Y', 'Z', 'S', 'SDG', 'T', 'TDG', 'RX', 'RY', 'RZ'];
+  const doubles = ['CX', 'CZ', 'SWAP'];
+  let endsOk = true, lengthsOk = true, smooth = true, worst = 0;
+  for (let k = 0; k < 30; k++) {
+    let c = { qubits: 3, gates: [] };
+    for (let i = 0; i < 14; i++) {
+      const col = Math.floor(rand() * 6), q = Math.floor(rand() * 3);
+      if (rand() < 0.35) {
+        const target = (q + 1 + Math.floor(rand() * 2)) % 3;
+        c = addGate(c, { type: doubles[Math.floor(rand() * 3)], col, q, target });
+      } else {
+        c = addGate(c, { type: singles[Math.floor(rand() * singles.length)], col, q, angle: 15 + Math.floor(rand() * 23) * 15 });
+      }
+    }
+    const tr = trajectories(c);
+    if (!tr.paths.every((p) => p.length === tr.paths[0].length)) lengthsOk = false;
+    for (const st of tr.steps) {
+      const s = simulate(c, st.col);
+      for (let q = 0; q < 3; q++) if (!close(tr.paths[q][st.end], s.bloch(q))) endsOk = false;
+    }
+    for (const p of tr.paths) for (let i = 1; i < p.length; i++) {
+      const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]);
+      worst = Math.max(worst, d);
+      if (d > (2 * Math.PI) / 24 + 1e-9) smooth = false;
+    }
+  }
+  check('trajectory ends match the simulator', endsOk);
+  check('trajectory paths share one timeline', lengthsOk);
+  check('trajectory has no jumps', smooth, worst);
+
+  // H turns |0> half a turn about the axis between x and z, along the surface
+  const h = trajectories(build(1, [{ type: 'H', col: 0, q: 0 }]));
+  check('H path has 25 points', h.paths[0].length === 25, h.paths[0].length);
+  check('H path stays on the surface', h.paths[0].every((v) => near(len(v), 1)));
+  check('H path half way', close(h.paths[0][12], rotateVec([0, 0, 1], H_AXIS, Math.PI / 2)), JSON.stringify(h.paths[0][12]));
+
+  // Rx(270°) goes the long way: through -y at a third of the way, ending at +y
+  const rx270 = trajectories(build(1, [{ type: 'RX', col: 0, q: 0, angle: 270 }]));
+  check('Rx(270) passes -y', close(rx270.paths[0][8], [0, -1, 0]), JSON.stringify(rx270.paths[0][8]));
+  check('Rx(270) ends at +y', close(rx270.paths[0][24], [0, 1, 0]), JSON.stringify(rx270.paths[0][24]));
+
+  // H then CNOT: both arrows sink to the centre, steadily
+  const bell = trajectories(build(2, [{ type: 'H', col: 0, q: 0 }, { type: 'CX', col: 1, q: 0, target: 1 }]));
+  check('Bell ends at the centre', len(bell.paths[0][48]) < 1e-9 && len(bell.paths[1][48]) < 1e-9);
+  const mid = len(bell.paths[0][36]);
+  check('Bell half way is inside the ball', mid > 0.1 && mid < 0.9, mid);
+  let shrinks = true;
+  for (let i = 25; i <= 48; i++) if (len(bell.paths[0][i]) > len(bell.paths[0][i - 1]) + 1e-12) shrinks = false;
+  check('Bell control shrinks steadily', shrinks);
+
+  // SWAP exchanges the states and passes through the inside
+  const sw = trajectories(build(2, [{ type: 'H', col: 0, q: 0 }, { type: 'SWAP', col: 1, q: 0, target: 1 }]));
+  check('SWAP ends swapped', close(sw.paths[0][48], [0, 0, 1]) && close(sw.paths[1][48], [1, 0, 0]));
+  check('SWAP passes inside', len(sw.paths[0][36]) < 0.99, len(sw.paths[0][36]));
+
+  // CZ on |++> entangles fully
+  const cz = trajectories(build(2, [{ type: 'H', col: 0, q: 0 }, { type: 'H', col: 0, q: 1 }, { type: 'CZ', col: 1, q: 0, target: 1 }]));
+  check('CZ on |++> ends at the centre', len(cz.paths[0][48]) < 1e-9 && len(cz.paths[1][48]) < 1e-9);
+
+  // empty columns add nothing; marks sit on the qubit's own steps only
+  const x3 = trajectories(build(2, [{ type: 'X', col: 3, q: 0 }]));
+  check('lone X path length', x3.paths[0].length === 25 && x3.paths[1].length === 25);
+  check('lone X marks', JSON.stringify(x3.marks) === '[[24],[]]', JSON.stringify(x3.marks));
+  check('lone X steps', JSON.stringify(x3.steps) === '[{"col":3,"start":0,"end":24}]', JSON.stringify(x3.steps));
+
+  // the step slider cuts the path
+  const cut = trajectories(build(1, [{ type: 'H', col: 0, q: 0 }, { type: 'X', col: 1, q: 0 }]), 0);
+  check('uptoCol cuts the path', cut.paths[0].length === 25, cut.paths[0].length);
+}
+
+// gliding samples a point part way along a path; out-of-range positions clamp to the ends
+{
+  const path = [[0, 0, 1], [1, 0, 0], [0, 1, 0]];
+  const same = (a, b) => a && a.every((x, i) => near(x, b[i]));
+  check('pointAlong before the start clamps', same(pointAlong(path, -0.4), [0, 0, 1]), JSON.stringify(pointAlong(path, -0.4)));
+  check('pointAlong between points', same(pointAlong(path, 0.5), [0.5, 0, 0.5]));
+  check('pointAlong past the end clamps', same(pointAlong(path, 7), [0, 1, 0]));
+  check('pointAlong on an empty path', pointAlong([], 1) === null);
 }
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -7,7 +7,7 @@ import { Slider } from '@astryxdesign/core/Slider';
 import { SiteHeader, SiteFooter } from '../components/Shell.jsx';
 import {
   GATE_INFO, COLUMNS, MAX_QUBITS, isDouble, wiresOf, isFree,
-  addGate, removeGate, updateGate, setQubits, simulate, equation, terms, encode, decode,
+  addGate, removeGate, updateGate, setQubits, simulate, equation, terms, encode, decode, trajectories,
 } from '../lib/circuit.js';
 import { createMultiBloch } from '../three/multiBloch.js';
 
@@ -38,6 +38,8 @@ export default function Composer() {
   const [upto, setUpto] = useState(COLUMNS - 1);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
+  // with reduced motion the arrows never glide, so there is nothing for a Play button to do
+  const [reduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const n = circuit.qubits;
   const lastCol = circuit.gates.reduce((m, g) => Math.max(m, g.col), -1);
@@ -53,6 +55,10 @@ export default function Composer() {
 
   function commit(next) {
     if (next === circuit) return false;
+    // a gate added at the end of the circuit: the arrows glide along its new piece of path
+    const added = next.gates.length === circuit.gates.length + 1 ? next.gates.find((g) => !circuit.gates.some((o) => o.id === g.id)) : null;
+    const lastBefore = circuit.gates.reduce((m, g) => Math.max(m, g.col), -1);
+    glideCol.current = added && added.col >= lastBefore && added.col <= runTo ? added.col : null;
     setPast((p) => [...p.slice(-60), circuit]);
     setCircuit(next);
     return true;
@@ -101,7 +107,7 @@ export default function Composer() {
   });
 
   // the six Bloch spheres
-  const sphereBox = useRef(null), sphereCanvas = useRef(null), cellRefs = useRef([]), multi = useRef(null);
+  const sphereBox = useRef(null), sphereCanvas = useRef(null), cellRefs = useRef([]), multi = useRef(null), glideCol = useRef(null);
   useEffect(() => {
     multi.current = createMultiBloch(sphereCanvas.current, sphereBox.current);
     return () => multi.current.dispose();
@@ -110,6 +116,15 @@ export default function Composer() {
     multi.current.setCount(n, cellRefs.current.slice(0, n));
     multi.current.setVectors(blochs);
   }, [n, blochs]);
+  // each qubit's path through the circuit, up to the step the slider shows
+  const traj = useMemo(() => trajectories(circuit, runTo), [circuit, runTo]);
+  useEffect(() => {
+    multi.current.setPaths(traj.paths, traj.marks);
+    const col = glideCol.current;
+    glideCol.current = null;
+    const step = col === null ? null : traj.steps.find((st) => st.col === col);
+    if (step) multi.current.glide(step.start);
+  }, [traj]);
 
   async function copyLink() {
     try { await navigator.clipboard.writeText(location.href); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setNotice('Copy the address bar to share this circuit.'); }
@@ -281,7 +296,13 @@ export default function Composer() {
             </article>
 
             <article className="out out--bloch">
-              <div className="out__head"><h2 className="h3">Each qubit on its Bloch sphere</h2><span className="label">drag to turn them</span></div>
+              <div className="out__head">
+                <h2 className="h3">Each qubit on its Bloch sphere</h2>
+                <div className="out__tools">
+                  <span className="label">drag to turn them; the orange line is each qubit’s path</span>
+                  {!reduceMotion && <Button label="Play the paths" variant="ghost" size="sm" isDisabled={!traj.steps.length} onClick={() => multi.current.glide(0)} />}
+                </div>
+              </div>
               <div className="spheres" ref={sphereBox} style={{ '--n': n }}>
                 <canvas ref={sphereCanvas} className="spheres__canvas" aria-hidden="true" />
                 {Array.from({ length: n }, (_, q) => {

@@ -6,6 +6,7 @@
 //   two-qubit (CX, CZ, SWAP): q is the control (or first wire), target is the other wire.
 // Qubit 0 is the top wire and the LEFTMOST digit of every ket: |q0 q1 ... q(n-1)>.
 import { State, rx, ry, rz } from './quantum.js';
+import { gateRotation } from './rotation.js';
 
 export const MAX_QUBITS = 6;
 export const COLUMNS = 12;
@@ -91,6 +92,90 @@ export function simulate(circuit, uptoCol = COLUMNS - 1) {
   const ordered = [...circuit.gates].filter((g) => g.col <= uptoCol).sort((a, b) => a.col - b.col || a.q - b.q);
   for (const g of ordered) applyGate(s, g);
   return s;
+}
+
+// ---------- each qubit's path through the circuit ----------
+// Every column runs smoothly from "not started" (t = 0) to "done" (t = 1), all its gates together, and each
+// qubit's Bloch vector is sampled on the way. A single-qubit gate turns the arrow about its own axis by t times
+// its angle (the same turn the Bloch sphere page draws). A two-qubit gate is U = exp(iπP) for a projector P,
+// so its fraction is U^t = I + (e^{iπt} − 1) P; when it entangles, the qubits' arrows pull into the ball.
+
+// cos(θ/2) I − i sin(θ/2) n·σ as a 2x2 matrix of [re, im] entries
+function rotationMatrix([nx, ny, nz], theta) {
+  const c = Math.cos(theta / 2), s = Math.sin(theta / 2);
+  return [[[c, -s * nz], [-s * ny, -s * nx]], [[s * ny, -s * nx], [c, s * nz]]];
+}
+
+// X^t = I + (e^{iπt} − 1)|−⟩⟨−|, with |−⟩⟨−| = [[1, −1], [−1, 1]] / 2
+function xPower(t) {
+  const er = (Math.cos(Math.PI * t) - 1) / 2, ei = Math.sin(Math.PI * t) / 2;
+  return [[[1 + er, ei], [-er, -ei]], [[-er, -ei], [1 + er, ei]]];
+}
+
+// SWAP^t = I + (e^{iπt} − 1) |S⟩⟨S| with the singlet |S⟩ = (|01⟩ − |10⟩)/√2: mixes each |…0…1…⟩, |…1…0…⟩ pair
+function swapPower(state, a, b, t) {
+  const ba = state.bit(a), bb = state.bit(b);
+  const fr = (Math.cos(Math.PI * t) - 1) / 2, fi = Math.sin(Math.PI * t) / 2; // (e^{iπt} − 1)/2
+  const { re, im } = state;
+  for (let i = 0; i < state.size; i++) {
+    if (!(i & ba) || (i & bb)) continue; // i has a = 1, b = 0
+    const j = (i & ~ba) | bb;            // j has a = 0, b = 1
+    // the singlet part of (amp_j |01⟩ + amp_i |10⟩) is (amp_j − amp_i)/√2; add (e^{iπt} − 1)/2 (amp_j − amp_i) (1, −1)
+    const dr = re[j] - re[i], di = im[j] - im[i];
+    const kr = fr * dr - fi * di, ki = fr * di + fi * dr;
+    re[j] += kr; im[j] += ki;
+    re[i] -= kr; im[i] -= ki;
+  }
+  return state;
+}
+
+function applyFraction(state, g, t) {
+  switch (g.type) {
+    case 'CX': return state.apply1(g.target, xPower(t), [g.q]);
+    case 'CZ': return state.cphase(g.q, g.target, Math.PI * t);
+    case 'SWAP': return swapPower(state, g.q, g.target, t);
+    default: {
+      const [axis, angle] = gateRotation(g.type, g.angle ?? 90);
+      return state.apply1(g.q, rotationMatrix(axis, angle * t));
+    }
+  }
+}
+
+export function trajectories(circuit, uptoCol = COLUMNS - 1, samples = 24) {
+  const n = circuit.qubits;
+  const s = new State(n);
+  const paths = Array.from({ length: n }, (_, q) => [s.bloch(q)]);
+  const marks = Array.from({ length: n }, () => []);
+  const steps = [];
+  const cols = [...new Set(circuit.gates.filter((g) => g.col <= uptoCol).map((g) => g.col))].sort((a, b) => a - b);
+  for (const col of cols) {
+    const gates = circuit.gates.filter((g) => g.col === col);
+    const start = paths[0].length - 1;
+    for (let k = 1; k < samples; k++) {
+      const mid = s.clone();
+      for (const g of gates) applyFraction(mid, g, k / samples);
+      for (let q = 0; q < n; q++) paths[q].push(mid.bloch(q));
+    }
+    for (const g of gates) applyGate(s, g); // the exact end of the step
+    for (let q = 0; q < n; q++) paths[q].push(s.bloch(q));
+    const end = paths[0].length - 1;
+    steps.push({ col, start, end });
+    for (const g of gates) {
+      marks[g.q].push(end);
+      if (isDouble(g.type)) marks[g.target].push(end);
+    }
+  }
+  return { paths, marks, steps };
+}
+
+// A point part way along a path: `at` counts sample positions (1.5 is half way from point 1 to point 2).
+// Positions before the start or past the end clamp to the ends, so an animation can never read outside the path.
+export function pointAlong(path, at) {
+  if (!path.length) return null;
+  const x = Math.max(0, Math.min(at, path.length - 1));
+  const i = Math.floor(x), f = x - i;
+  const a = path[i], b = path[Math.min(i + 1, path.length - 1)];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
 
 // ---------- formatting the state for people ----------

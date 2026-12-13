@@ -189,33 +189,5 @@ export function createBlochModel({ radius = 1, labels = true, detail = 1, glass 
   };
 }
 
-// Rotate a Bloch vector about a unit axis by an angle (Rodrigues).
-export function rotateVec(v, axis, angle) {
-  const [x, y, z] = v, [a, b, c] = axis;
-  const cos = Math.cos(angle), sin = Math.sin(angle), dot = a * x + b * y + c * z;
-  return [
-    x * cos + (b * z - c * y) * sin + a * dot * (1 - cos),
-    y * cos + (c * x - a * z) * sin + b * dot * (1 - cos),
-    z * cos + (a * y - b * x) * sin + c * dot * (1 - cos),
-  ];
-}
-
-// Each single-qubit gate as a rotation of the Bloch vector: [axis, angle].
-const H_AXIS = [Math.SQRT1_2, 0, Math.SQRT1_2];
-export function gateRotation(type, angleDeg = 90) {
-  const a = (angleDeg * Math.PI) / 180;
-  switch (type) {
-    case 'X': return [[1, 0, 0], Math.PI];
-    case 'Y': return [[0, 1, 0], Math.PI];
-    case 'Z': return [[0, 0, 1], Math.PI];
-    case 'H': return [H_AXIS, Math.PI];
-    case 'S': return [[0, 0, 1], Math.PI / 2];
-    case 'SDG': return [[0, 0, 1], -Math.PI / 2];
-    case 'T': return [[0, 0, 1], Math.PI / 4];
-    case 'TDG': return [[0, 0, 1], -Math.PI / 4];
-    case 'RX': return [[1, 0, 0], a];
-    case 'RY': return [[0, 1, 0], a];
-    case 'RZ': return [[0, 0, 1], a];
-    default: return [[0, 0, 1], 0];
-  }
-}
+// The rotation helpers are pure (no Three.js), so the circuit model can use them too.
+export { rotateVec, gateRotation, H_AXIS } from '../lib/rotation.js';
