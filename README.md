@@ -32,6 +32,7 @@ Eight pages, built with React, the Astryx design system and Three.js:
 - `src/lib/circuit.js`: the composer's circuit model and state formatting
 - `src/lib/protocols.js`: teleportation and superdense coding, stage by stage (tests in `tests/protocols.test.mjs`)
 - `scripts/h2_hamiltonian.py`: computes the H₂ coefficients from scratch (STO-3G integrals, Jordan–Wigner); needs Python with numpy and scipy
+- `scripts/capture_previews.py`: retakes the link-preview images in `public/previews/` (1200×630, one per page) from the running dev server; needs Chrome and Pillow
 - `src/lib/vqe.js`: VQE: the H₂ model, energies, shot estimates, parameter-shift gradient, optimiser, general trial circuit, exact ground state (tests in `tests/vqe.test.mjs`)
 - `src/three/landscape.js`, `src/components/VqeDiagram.jsx`: the 3D energy landscape and the one-picture algorithm diagram
 - `src/styles/chart.css`: the line-chart styles shared by Trotterization and VQE
