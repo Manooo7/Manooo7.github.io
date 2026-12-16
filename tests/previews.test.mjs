@@ -10,7 +10,17 @@ const check = (n, ok, info = '') => { if (ok) pass++; else { fail++; console.log
 
 const config = readFileSync('vite.config.js', 'utf8');
 const pages = [...config.matchAll(/resolve\(import\.meta\.dirname, '([^']*index\.html)'\)/g)].map((m) => m[1]);
-check('vite config lists eight pages', pages.length === 8, pages.join(', '));
+check('vite config lists nine pages', pages.length === 9, pages.join(', '));
+
+// private pages (marked noindex) must carry no preview tags at all; every other page gets a full preview
+const isPrivate = (html) => /<meta name="robots" content="noindex/.test(html);
+const privatePages = pages.filter((f) => isPrivate(readFileSync(f, 'utf8')));
+check('exactly one private page, /review/', privatePages.length === 1 && privatePages[0] === 'review/index.html', privatePages.join(', '));
+for (const f of privatePages) {
+  const html = readFileSync(f, 'utf8');
+  check(`[${f}] private page has no og: or twitter: tags`, !/property="og:|name="twitter:/.test(html));
+  check(`[${f}] private page has no canonical link`, !/rel="canonical"/.test(html));
+}
 
 // the size of a baseline or progressive JPEG, read from its SOF marker
 function jpegSize(file) {
@@ -33,7 +43,7 @@ const meta = (html, attr, key) => {
 };
 
 const seenImages = new Set();
-for (const file of pages) {
+for (const file of pages.filter((f) => !privatePages.includes(f))) {
   const html = readFileSync(file, 'utf8');
   const dir = file.replace(/index\.html$/, '');
   const name = dir ? dir.replace(/\/$/, '') : 'home';

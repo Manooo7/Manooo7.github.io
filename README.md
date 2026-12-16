@@ -32,6 +32,10 @@ Eight pages, built with React, the Astryx design system and Three.js:
 - `src/lib/circuit.js`: the composer's circuit model and state formatting
 - `src/lib/protocols.js`: teleportation and superdense coding, stage by stage (tests in `tests/protocols.test.mjs`)
 - `scripts/h2_hamiltonian.py`: computes the H₂ coefficients from scratch (STO-3G integrals, Jordan–Wigner); needs Python with numpy and scipy
+- `src/components/SuggestBox.jsx`, `src/pages/Review.jsx` (`/review/`), `src/lib/suggestions.js`, `src/lib/firebase.js`: the "Suggest a change" box on every page and the private page where listed reviewers read the suggestions (Firebase project `qcsaber-b35f0`; tests in `tests/suggestions.test.mjs`)
+- `firestore.rules`: who may add and who may read suggestions; paste into Firebase console, Firestore > Rules, after any change. Reviewers are documents in the `reviewers` collection (ID = email in lower case), added in the console
+- `scripts/check_review_rules.mjs`: live check of the published rules as a stranger (adds one "/rules-check/" suggestion to delete afterwards)
+- `src/three/webgl.js`: when a browser can't draw 3D, pages show a short note instead of going blank
 - `scripts/capture_previews.py`: retakes the link-preview images in `public/previews/` (1200×630, one per page) from the running dev server; needs Chrome and Pillow
 - `src/lib/vqe.js`: VQE: the H₂ model, energies, shot estimates, parameter-shift gradient, optimiser, general trial circuit, exact ground state (tests in `tests/vqe.test.mjs`)
 - `src/three/landscape.js`, `src/components/VqeDiagram.jsx`: the 3D energy landscape and the one-picture algorithm diagram

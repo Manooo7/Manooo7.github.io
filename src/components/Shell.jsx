@@ -3,6 +3,8 @@ import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral';
 // The QCsaber logo (a square Q whose tail is a sabre), generated from brand/logo/make_kit.py.
 import { Logo } from './Logo.jsx';
+import { SuggestBox } from './SuggestBox.jsx';
+import '../styles/suggest.css';
 
 const LINKS = [
   { href: 'bloch/', key: 'bloch', label: 'Bloch sphere' },
@@ -53,8 +55,11 @@ export function SiteHeader({ page, root = './' }) {
 }
 
 // A letter close: the site name signed large, who made it, and the real links.
-export function SiteFooter({ root = './' }) {
+// hideSuggest: the private /review/ page has no "Suggest a change" box
+export function SiteFooter({ root = './', hideSuggest = false }) {
   return (
+    <>
+    {!hideSuggest && <SuggestBox />}
     <footer className="site-foot">
       <div className="wrap">
         <div className="site-foot__grid">
@@ -80,6 +85,7 @@ export function SiteFooter({ root = './' }) {
         <p className="site-foot__legal">© 2026 Manohar Ghosh</p>
       </div>
     </footer>
+    </>
   );
 }
 

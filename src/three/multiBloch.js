@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { createBlochModel, toThree, COLORS } from './blochModel.js';
 import { pointAlong } from '../lib/circuit.js';
+import { createRenderer, markNo3D, noScene } from './webgl.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MS_PER_POINT = 25, MAX_GLIDE_MS = 2400;
@@ -13,7 +14,8 @@ const dotGeometry = new THREE.SphereGeometry(0.035, 12, 8);
 const dotMaterial = new THREE.MeshBasicMaterial({ color: COLORS.ink });
 
 export function createMultiBloch(canvas, container) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = createRenderer({ canvas, antialias: true, alpha: true });
+  if (!renderer) { markNo3D(container); return noScene(); }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setScissorTest(true);

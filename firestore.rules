@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Security rules for the "Suggest a change" box and the private /review/ page.
+// Paste into Firebase console: Firestore > Rules > Publish.
+//
+// Anyone may ADD a suggestion with the allowed fields and sizes (the same limits as src/lib/suggestions.js).
+// Only reviewers may READ, mark (status only) or DELETE suggestions. A reviewer is someone signed in with a
+// verified email that has a document in the "reviewers" collection (document ID = the email in lower case).
+// Those documents are added by hand in the Firebase console, so no reviewer is named in this public file.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isReviewer() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/reviewers/$(request.auth.token.email.lower()));
+    }
+
+    function validNew(data) {
+      return data.keys().hasAll(['page', 'text', 'status', 'createdAt'])
+        && data.keys().hasOnly(['page', 'part', 'text', 'name', 'email', 'status', 'createdAt'])
+        && data.page is string && data.page.size() <= 100 && data.page.matches('^/([a-z0-9-]+/)?$')
+        && data.text is string && data.text.size() >= 3 && data.text.size() <= 2000
+        && (!('part' in data) || (data.part is string && data.part.size() <= 120))
+        && (!('name' in data) || (data.name is string && data.name.size() <= 80))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && data.status == 'new'
+        && data.createdAt == request.time;
+    }
+
+    match /suggestions/{id} {
+      allow create: if validNew(request.resource.data);
+      allow read, delete: if isReviewer();
+      allow update: if isReviewer()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['new', 'done'];
+    }
+
+    // the reviewer list is managed only in the Firebase console
+    match /reviewers/{email} {
+      allow read, write: if false;
+    }
+  }
+}

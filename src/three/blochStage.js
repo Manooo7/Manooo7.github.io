@@ -5,11 +5,26 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createBlochModel, fromThree, toThree, COLORS } from './blochModel.js';
 import { pointAlong } from '../lib/circuit.js';
+import { createRenderer, markNo3D } from './webgl.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function createBlochStage(canvas, { onChange = () => {}, onDragState = () => {} } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const renderer = createRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  if (!renderer) {
+    // no 3D: keep the state, so the gates, sliders and readouts still work as text
+    markNo3D(canvas.parentElement);
+    let current = [0, 0, 1];
+    const setState = (v) => { current = v.slice(); onChange(current.slice(), false); };
+    return {
+      set: setState,
+      setPath() {},
+      animatePath: (path) => { if (path.length) setState(path[path.length - 1]); return Promise.resolve(true); },
+      get vector() { return current.slice(); },
+      resetView() {}, setGuides() {}, dispose() {},
+      COLORS,
+    };
+  }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

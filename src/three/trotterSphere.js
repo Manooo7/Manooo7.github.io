@@ -3,9 +3,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createBlochModel, toThree, COLORS } from './blochModel.js';
+import { createRenderer, markNo3D, noScene } from './webgl.js';
 
 export function createTrotterSphere(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = createRenderer({ canvas, antialias: true, alpha: true });
+  if (!renderer) { markNo3D(canvas.parentElement); return noScene(); }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();

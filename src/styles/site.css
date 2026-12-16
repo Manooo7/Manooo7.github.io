@@ -141,3 +141,12 @@ input, textarea { accent-color: var(--color-accent); }
 
 /* ---------- the cast plate: one per screen, on the thing the screen is about ---------- */
 .plate { background: var(--color-plate); border: var(--rule-bar) solid var(--color-ink); box-shadow: var(--shadow-card); }
+
+/* a 3D picture that couldn't be drawn (WebGL switched off): a plain note in its place */
+[data-no3d] > canvas { visibility: hidden; }
+[data-no3d]::before {
+  content: "3D graphics (WebGL) are switched off in this browser, so this picture can’t be drawn. Everything else on the page still works.";
+  display: block; grid-column: 1 / -1; position: relative; z-index: 2; margin: var(--space-sm); padding: var(--space-sm) var(--space-md);
+  border: var(--rule-hair) solid var(--color-ink); background: var(--color-plate); color: var(--color-ink);
+  font: 500 var(--text-sm)/1.45 var(--font-body);
+}

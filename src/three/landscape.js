@@ -5,12 +5,14 @@
 // It renders only when something changes, and never turns by itself.
 import * as THREE from 'three';
 import { COLORS, textSprite } from './blochModel.js';
+import { createRenderer, markNo3D, noScene } from './webgl.js';
 
 const SPAN = 2; // the surface covers −1..1 in x and z
 const HEIGHT = 0.9; // lowest to highest energy
 
 export function createLandscape(canvas, container) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = createRenderer({ canvas, antialias: true, alpha: true });
+  if (!renderer) { markNo3D(container); return noScene(); }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
