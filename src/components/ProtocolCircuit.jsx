@@ -9,6 +9,8 @@
 //            'cX' | 'cZ'                   X or Z on `wire`, switched by the bit measured on wire `classical`
 //            'RY' | 'RZ'                   a rotation box; `label` (an angle) is shown as RY(label)
 //            'cz'                          CZ between `control` and `wire` (two dots)
+//            'block'                       one labelled box spanning every wire in `wires` (`wire` = the top one),
+//                                          with a dot on each wire it acts on
 //   Any box gate may carry `label`; boxes widen to fit and columns widen with them.
 const ROW = 46, COL = 62, LEFT = 74;
 
@@ -54,6 +56,17 @@ export default function ProtocolCircuit({ wires, columns, stage, label }) {
 
 function Gate({ g, cx, y }) {
   const cy = y(g.wire);
+  if (g.kind === 'block') {
+    const top = y(Math.min(...g.wires)), bottom = y(Math.max(...g.wires));
+    const w = boxWidth(g.label);
+    return (
+      <g>
+        <rect x={cx - w / 2} y={top - 17} width={w} height={bottom - top + 34} className="qc-box" />
+        {g.wires.map((q) => <circle key={q} cx={cx - w / 2} cy={y(q)} r={4} className="qc-dot" />)}
+        <text x={cx} y={(top + bottom) / 2 + 5} textAnchor="middle" className="qc-glyph qc-glyph--small">{g.label}</text>
+      </g>
+    );
+  }
   if (g.kind === 'cx') {
     return (
       <g>

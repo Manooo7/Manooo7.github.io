@@ -56,3 +56,11 @@
 .vqe .facts dt { font-weight: 500; font-size: 14px; }
 .vqe .facts dd { margin: 0; }
 .slice-dials { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); gap: var(--space-sm); }
+
+/* step 3: one slider per dial for the two-local and UCCSD circuits */
+.vqe .dial-grid { display: grid; gap: var(--space-sm) var(--space-lg); width: 100%; }
+.vqe .dial-grid--many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 700px) { .vqe .dial-grid--many { grid-template-columns: minmax(0, 1fr); } }
+/* a row of choices keeps full labels on a phone and scrolls sideways instead of squeezing them */
+.vqe .seg-scroll { overflow-x: auto; max-width: 100%; padding-bottom: 2px; }
+.vqe .seg-scroll > * { min-width: max-content; }

@@ -4,6 +4,7 @@ import {
   h2HartreeFock, h2Ansatz, energy, groundState, vqeEnergy, H2_QUBITS, h2Columns, parseForVqe,
   measurementGroups, estimateEnergy, paramShiftGradient, descentStep, gradientDescent,
   hardwareAnsatz, seededStart, landscape, sliceDials, learningRate, wrapAngle, groundOverlap,
+  ENTANGLEMENTS, entanglementLinks, twoLocal, uccsd, shiftGradient, h2Circuit,
 } from '../src/lib/vqe.js';
 import { State, seededRandom } from '../src/lib/quantum.js';
 import { hamMatrix, parseHamiltonian } from '../src/lib/trotter.js';
@@ -253,6 +254,90 @@ check('wrapAngle', near(wrapAngle(347 * Math.PI / 180), -13 * Math.PI / 180, 1e-
   check('H2 ground is not degenerate', h.degeneracy === 1 && near(groundOverlap(h, h2Ansatz(-0.22689, 0)), 1, 1e-4));
   const y = groundState([{ pauli: 'Y', coef: 1 }], 1);
   check('complex ground overlap', y.degeneracy === 1 && near(groundOverlap(y, new State(1).h(0).sdg(0)), 1, 1e-9));
+}
+
+// ---------- choosing the ansatz (step 3): two-local with entanglement patterns, and UCCSD ----------
+{
+  const L = (n, p) => JSON.stringify(entanglementLinks(n, p));
+  check('entanglement patterns', JSON.stringify(ENTANGLEMENTS) === '["linear","reverse_linear","circular","full","pairwise"]');
+  check('linear 4', L(4, 'linear') === '[[0,1],[1,2],[2,3]]', L(4, 'linear'));
+  check('reverse linear 4', L(4, 'reverse_linear') === '[[2,3],[1,2],[0,1]]', L(4, 'reverse_linear'));
+  check('circular 4', L(4, 'circular') === '[[3,0],[0,1],[1,2],[2,3]]', L(4, 'circular'));
+  check('full 4', L(4, 'full') === '[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]]', L(4, 'full'));
+  check('pairwise 4', L(4, 'pairwise') === '[[0,1],[2,3],[1,2]]', L(4, 'pairwise'));
+  check('circular 2 is a single link', L(2, 'circular') === '[[0,1]]', L(2, 'circular'));
+  check('pairwise 3', L(3, 'pairwise') === '[[0,1],[1,2]]', L(3, 'pairwise'));
+
+  const hf = h2HartreeFock();
+  const sameState = (a, b) => Math.abs(groundOverlap({ vectors: [b], degeneracy: 1, energy: 0 }, a) - 1) < 1e-9;
+  for (const ent of ENTANGLEMENTS) for (const rotations of ['ry', 'ryrz']) for (const layers of [1, 2, 3]) {
+    const a = twoLocal(4, { init: '1100', layers, rotations, entanglement: ent });
+    const okCount = a.count === (layers + 1) * 4 * (rotations === 'ryrz' ? 2 : 1) && a.kinds.length === a.count && a.kinds.every((k) => k === 'rot');
+    check(`two-local ${ent} ${rotations} ${layers}: count`, okCount, a.count);
+    check(`two-local ${ent} ${rotations} ${layers}: zero dials give |1100⟩`, sameState(a.build(new Array(a.count).fill(0)), hf));
+    const links = a.columns(new Array(a.count).fill(0)).flatMap((c) => c.gates).filter((g) => g.kind === 'cx').map((g) => [g.control, g.wire]);
+    check(`two-local ${ent} ${rotations} ${layers}: links drawn`, JSON.stringify(links) === JSON.stringify(Array.from({ length: layers }, () => entanglementLinks(4, ent)).flat()));
+  }
+  // the old step-8 circuit is two-local with linear links
+  const old = hardwareAnsatz(3, { layers: 2, rotations: 'ryrz' }), lin = twoLocal(3, { layers: 2, rotations: 'ryrz', entanglement: 'linear' });
+  const th = seededStart(old.count, 3);
+  check('hardwareAnsatz is linear two-local', sameState(old.build(th), lin.build(th)));
+
+  // UCCSD on H2: two singles that keep spin, one double
+  const u = uccsd(4, '1100');
+  check('UCCSD excitations', JSON.stringify(u.excitations) === '[{"from":[0],"to":[2]},{"from":[1],"to":[3]},{"from":[0,1],"to":[2,3]}]', JSON.stringify(u.excitations));
+  check('UCCSD count and kinds', u.count === 3 && JSON.stringify(u.kinds) === '["exc","exc","exc"]');
+  check('UCCSD zero dials give |1100⟩', sameState(u.build([0, 0, 0]), hf));
+  check('no electrons, no excitations', uccsd(2, '00').count === 0 && uccsd(2, '11').count === 0);
+  const rnd = seededRandom(5);
+  let kept = true;
+  for (let k = 0; k < 40; k++) {
+    const s = u.build([0, 1, 2].map(() => (rnd() * 2 - 1) * Math.PI));
+    let norm = 0;
+    for (let i = 0; i < 16; i++) {
+      const p = s.re[i] ** 2 + s.im[i] ** 2;
+      norm += p;
+      const bits = i.toString(2).padStart(4, '0');
+      const up = +bits[0] + +bits[2], down = +bits[1] + +bits[3];
+      if (p > 1e-20 && (up !== 1 || down !== 1)) kept = false; // one ↑ and one ↓ electron, always
+    }
+    if (!near(norm, 1, 1e-12)) kept = false;
+  }
+  check('UCCSD keeps 2 electrons, one of each spin, and the norm', kept);
+  const d = u.build([0, 0, 0.7]);
+  check('the double alone: cos|1100⟩ and sin|0011⟩', near(Math.abs(d.re[0b1100]), Math.cos(0.7)) && near(Math.abs(d.re[0b0011]), Math.sin(0.7)));
+
+  // exact gradients: two-term for rotations, four-term for excitations, against finite differences
+  const fd = (f, t, i, h = 1e-5) => { const a = t.slice(), b = t.slice(); a[i] += h; b[i] -= h; return (f(a) - f(b)) / (2 * h); };
+  const fu = (t) => energy(u.build(t), H2_TERMS);
+  let gu = true;
+  for (let k = 0; k < 10; k++) {
+    const t = [0, 1, 2].map(() => (rnd() * 2 - 1) * Math.PI);
+    const g = shiftGradient(fu, t, u.kinds);
+    g.forEach((gi, i) => { if (!near(gi, fd(fu, t, i), 1e-6)) gu = false; });
+  }
+  check('four-term rule matches finite differences (UCCSD)', gu);
+  const tl = twoLocal(4, { init: '1100', layers: 1, rotations: 'ryrz', entanglement: 'full' });
+  const ft = (t) => energy(tl.build(t), H2_TERMS);
+  const t0 = seededStart(tl.count, 9).map((x) => x * 10);
+  check('two-term rule matches finite differences (two-local)', shiftGradient(ft, t0, tl.kinds).every((gi, i) => near(gi, fd(ft, t0, i), 1e-6)));
+  check('shiftGradient defaults to the two-term rule', JSON.stringify(shiftGradient(ft, t0)) === JSON.stringify(paramShiftGradient(ft, t0)));
+
+  // UCCSD optimised from Hartree–Fock: the singles feel no pull (Brillouin), the double finds the exact energy
+  const gHF = shiftGradient(fu, [0, 0, 0], u.kinds);
+  check('Brillouin: no pull on the singles at Hartree–Fock', near(gHF[0], 0, 1e-12) && near(gHF[1], 0, 1e-12) && Math.abs(gHF[2]) > 1e-3, JSON.stringify(gHF));
+  let t = [0, 0, 0];
+  for (let k = 0; k < 300; k++) t = descentStep(fu, t, 0.4, u.kinds);
+  check('UCCSD reaches the exact H2 energy', near(fu(t), H2_EXACT, 1e-6), fu(t));
+  check('UCCSD singles stay at 0', near(t[0], 0, 1e-9) && near(t[1], 0, 1e-9), JSON.stringify(t));
+
+  // the circuits the page offers
+  check('h2Circuit two-dial', h2Circuit('two-dial').count === 2 && JSON.stringify(h2Circuit('two-dial').start) === JSON.stringify(H2_START));
+  check('h2Circuit two-dial is the walkthrough circuit', sameState(h2Circuit('two-dial').build([0.3, 0.2]), h2Ansatz(0.3, 0.2)));
+  check('h2Circuit uccsd starts at Hartree–Fock', JSON.stringify(h2Circuit('uccsd').start) === '[0,0,0]');
+  const c2 = h2Circuit('two-local', { layers: 2, rotations: 'ry', entanglement: 'circular' });
+  check('h2Circuit two-local count and start', c2.count === 12 && c2.start.length === 12 && c2.start.every((x) => Math.abs(x) <= 0.1));
+  check('h2Circuit columns carry steps', c2.columns(c2.start).every((col) => [1, 2].includes(col.step)) && c2.columns(c2.start).some((col) => col.step === 1));
 }
 
 console.log(`vqe: ${pass} passed, ${fail} failed`);

@@ -239,8 +239,23 @@ export function wrapAngle(x) {
   return y;
 }
 
-export function descentStep(f, theta, rate = 0.4) {
-  const g = paramShiftGradient(f, theta);
+// The four-term shift rule for an excitation gate exp(θ(T − T†)): it turns a pair of states by θ and leaves the
+// rest alone, so the energy has frequencies 1 and 2 in θ and two evaluations are not enough. With
+// D(s) = E(θ + s) − E(θ − s):  E′(θ) = D(π/4) + (1 − √2)/2 · D(π/2), exactly.
+function excitationDerivative(f, theta, i) {
+  const D = (s) => { const a = theta.slice(), b = theta.slice(); a[i] += s; b[i] -= s; return f(a) - f(b); };
+  return D(Math.PI / 4) + ((1 - Math.SQRT2) / 2) * D(Math.PI / 2);
+}
+
+// The exact gradient for a circuit whose dials are rotations ('rot', two-term rule) or excitations ('exc').
+export function shiftGradient(f, theta, kinds) {
+  if (!kinds || kinds.every((k) => k !== 'exc')) return paramShiftGradient(f, theta);
+  const two = paramShiftGradient(f, theta);
+  return theta.map((_, i) => (kinds[i] === 'exc' ? excitationDerivative(f, theta, i) : two[i]));
+}
+
+export function descentStep(f, theta, rate = 0.4, kinds) {
+  const g = shiftGradient(f, theta, kinds);
   return theta.map((t, i) => t - rate * g[i]);
 }
 
@@ -255,21 +270,37 @@ export function gradientDescent({ f, theta0, rate = 0.4, steps }) {
 
 const deg = (r) => `${Math.round((r * 180) / Math.PI)}°`;
 
-// `layers` times: a rotation on every qubit (RY, or RY then RZ) and a CNOT chain q0 → q1 → …; then a closing
-// rotation layer; then X on each '1' of init. Starting from |0…0⟩, every CNOT does nothing while the dials are 0,
-// so with every dial at 0 the circuit gives exactly the starting bit string (the "Hartree–Fock" of your own
-// problem). The X gates come last for that reason. (CZ links would also keep the bits, but RY + CZ cannot reach
-// some real ground states, such as the 3-qubit Ising chain's.) count = (layers + 1) · n · (1 or 2) dials.
-export function hardwareAnsatz(n, { init = '0'.repeat(n), layers = 1, rotations = 'ry' } = {}) {
+// The entangling links of one layer, as [control, target] pairs, in Qiskit's orders:
+//   linear q0→q1→…, reverse_linear the same pairs backwards, circular linear plus a link from the last qubit to the
+//   first (placed first), full every pair, pairwise the even pairs (0,1), (2,3), … then the odd ones (1,2), ….
+export const ENTANGLEMENTS = ['linear', 'reverse_linear', 'circular', 'full', 'pairwise'];
+export function entanglementLinks(n, pattern = 'linear') {
+  const chain = Array.from({ length: Math.max(0, n - 1) }, (_, q) => [q, q + 1]);
+  switch (pattern) {
+    case 'reverse_linear': return chain.slice().reverse();
+    case 'circular': return n > 2 ? [[n - 1, 0], ...chain] : chain;
+    case 'full': { const out = []; for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) out.push([a, b]); return out; }
+    case 'pairwise': return [...chain.filter(([a]) => a % 2 === 0), ...chain.filter(([a]) => a % 2 === 1)];
+    default: return chain;
+  }
+}
+
+// A two-local (hardware-efficient) trial circuit. `layers` times: a rotation on every qubit (RY, or RY then RZ)
+// and the CNOT links of the entanglement pattern; then a closing rotation layer; then X on each '1' of init.
+// Starting from |0…0⟩, every CNOT does nothing while the dials are 0, so with every dial at 0 the circuit gives
+// exactly the starting bit string (the X gates come last for that reason). It does not keep the electron count.
+// count = (layers + 1) · n · (1 or 2) dials, all rotations. Columns carry step 1 (the X gates) and 2 (the rest).
+export function twoLocal(n, { init = '0'.repeat(n), layers = 1, rotations = 'ry', entanglement = 'linear' } = {}) {
   const per = rotations === 'ryrz' ? 2 : 1;
   const count = (layers + 1) * n * per;
+  const links = entanglementLinks(n, entanglement);
   const ones = [...init].map((c, q) => (c === '1' ? q : -1)).filter((q) => q >= 0 && q < n);
   function build(theta) {
     const s = new State(n);
     let k = 0;
     for (let l = 0; l <= layers; l++) {
       for (let q = 0; q < n; q++) { s.ry(q, theta[k++]); if (per === 2) s.rz(q, theta[k++]); }
-      if (l < layers) for (let q = 0; q + 1 < n; q++) s.cx(q, q + 1);
+      if (l < layers) for (const [c, t] of links) s.cx(c, t);
     }
     for (const q of ones) s.x(q);
     return s;
@@ -283,14 +314,107 @@ export function hardwareAnsatz(n, { init = '0'.repeat(n), layers = 1, rotations 
         ry.push({ kind: 'RY', wire: q, label: deg(theta[k++]) });
         if (per === 2) rz.push({ kind: 'RZ', wire: q, label: deg(theta[k++]) });
       }
-      cols.push({ step: 0, gates: ry });
-      if (per === 2) cols.push({ step: 0, gates: rz });
-      if (l < layers) for (let q = 0; q + 1 < n; q++) cols.push({ step: 0, gates: [{ kind: 'cx', control: q, wire: q + 1 }] });
+      cols.push({ step: 2, gates: ry });
+      if (per === 2) cols.push({ step: 2, gates: rz });
+      if (l < layers) for (const [c, t] of links) cols.push({ step: 2, gates: [{ kind: 'cx', control: c, wire: t }] });
     }
-    if (ones.length) cols.push({ step: 0, gates: ones.map((q) => ({ kind: 'X', wire: q })) });
+    if (ones.length) cols.push({ step: 1, gates: ones.map((q) => ({ kind: 'X', wire: q })) });
     return cols;
   }
-  return { count, build, columns };
+  return { count, kinds: new Array(count).fill('rot'), build, columns };
+}
+
+// Step 8's circuit: two-local with linear links (kept under its old name).
+export function hardwareAnsatz(n, opts = {}) { return twoLocal(n, { ...opts, entanglement: 'linear' }); }
+
+// ---------- UCCSD ----------
+
+// The excitations from a Hartree–Fock bit string: electrons in the '1' spin-orbitals move into '0' ones.
+// Qubits are spin-orbitals alternating ↑, ↓ (q0 ↑, q1 ↓, …), as in the H₂ model; only moves that keep each
+// electron's spin. Singles first, then doubles (pairs that keep the total spin).
+export function uccsdExcitations(n, init) {
+  const occ = [], vir = [];
+  for (let q = 0; q < n; q++) (init[q] === '1' ? occ : vir).push(q);
+  const spin = (q) => q % 2;
+  const out = [];
+  for (const i of occ) for (const a of vir) if (spin(i) === spin(a)) out.push({ from: [i], to: [a] });
+  for (let x = 0; x < occ.length; x++) for (let y = x + 1; y < occ.length; y++)
+    for (let u = 0; u < vir.length; u++) for (let v = u + 1; v < vir.length; v++) {
+      const [i, j, a, b] = [occ[x], occ[y], vir[u], vir[v]];
+      const sIn = [spin(i), spin(j)].sort().join(), sOut = [spin(a), spin(b)].sort().join();
+      if (sIn === sOut) out.push({ from: [i, j], to: [a, b] });
+    }
+  return out;
+}
+
+// Jordan–Wigner: apply annihilators (from) then creators (to) to basis state x (qubit 0 = leftmost bit).
+// Returns [y, sign] or null when the operator gives zero.
+function moveElectrons(x, n, from, to) {
+  let y = x, sign = 1;
+  const bit = (q) => 1 << (n - 1 - q);
+  const parityBefore = (state, q) => { let c = 0; for (let k = 0; k < q; k++) if (state & bit(k)) c++; return c & 1 ? -1 : 1; };
+  for (const q of from.slice().reverse()) { if (!(y & bit(q))) return null; sign *= parityBefore(y, q); y &= ~bit(q); }
+  for (const q of to.slice().reverse()) { if (y & bit(q)) return null; sign *= parityBefore(y, q); y |= bit(q); }
+  return [y, sign];
+}
+
+// exp(θ(T − T†)) for T = a†_to … a_from …: each state the excitation reaches is turned by θ with its partner.
+function applyExcitation(s, ex, theta) {
+  const c = Math.cos(theta), sn = Math.sin(theta);
+  const { re, im } = s;
+  for (let x = 0; x < s.size; x++) {
+    const hit = moveElectrons(x, s.n, ex.from, ex.to);
+    if (!hit) continue;
+    const [y, sg] = hit; // T|x⟩ = sg|y⟩, T†|y⟩ = sg|x⟩
+    const xr = re[x], xi = im[x], yr = re[y], yi = im[y];
+    re[x] = c * xr - sg * sn * yr; im[x] = c * xi - sg * sn * yi;
+    re[y] = c * yr + sg * sn * xr; im[y] = c * yi + sg * sn * xi;
+  }
+  return s;
+}
+
+// The unitary coupled-cluster ansatz with singles and doubles: Hartree–Fock, then one excitation gate per dial.
+// It keeps the electron count and each spin. Columns: step 1 the X gates, step 2 one labelled box per excitation.
+export function uccsd(n, init) {
+  const excitations = uccsdExcitations(n, init);
+  const count = excitations.length;
+  const ones = [...init].map((c, q) => (c === '1' ? q : -1)).filter((q) => q >= 0);
+  const hf = () => { const s = new State(n); for (const q of ones) s.x(q); return s; };
+  function build(theta) {
+    const s = hf();
+    excitations.forEach((ex, k) => applyExcitation(s, ex, theta[k]));
+    return s;
+  }
+  function columns(theta) {
+    const cols = ones.length ? [{ step: 1, gates: ones.map((q) => ({ kind: 'X', wire: q })) }] : [];
+    excitations.forEach((ex, k) => {
+      const wires = [...ex.from, ...ex.to];
+      const name = ex.from.length === 1 ? 'single' : 'double';
+      cols.push({ step: 2, gates: [{ kind: 'block', wires, wire: Math.min(...wires), label: `${name} ${ex.from.join(',')}→${ex.to.join(',')} (${deg(theta[k])})` }] });
+    });
+    return cols;
+  }
+  return { count, kinds: new Array(count).fill('exc'), excitations, build, columns };
+}
+
+// ---------- the circuits step 3 offers for H₂ ----------
+
+// 'two-dial' (the walkthrough's circuit), 'two-local' (opts: layers, rotations, entanglement) or 'uccsd'.
+// Each: { count, kinds, build(theta), columns(theta), start }.
+export function h2Circuit(choice, opts = {}) {
+  if (choice === 'two-local') {
+    const a = twoLocal(4, { init: '1100', layers: 1, rotations: 'ry', entanglement: 'linear', ...opts });
+    return { ...a, start: seededStart(a.count) };
+  }
+  if (choice === 'uccsd') {
+    const a = uccsd(4, '1100');
+    return { ...a, start: new Array(a.count).fill(0) };
+  }
+  return {
+    count: 2, kinds: ['rot', 'rot'], start: H2_START.slice(),
+    build: (t) => h2Ansatz(t[0], t[1]),
+    columns: (t) => h2Columns(deg(t[0]), deg(t[1])).filter((c) => c.step !== 3),
+  };
 }
 
 // Small seeded starting dials (±0.1 rad): not all zero, so the optimiser does not sit on a flat point.

@@ -190,7 +190,7 @@ export function OwnOutputs({ own }) {
     <>
       <div className="panel plate">
         <div className="panel__head"><h2 className="h3">Your ansatz</h2><span className="label">{own.n} qubit{own.n > 1 ? 's' : ''}, {ans.count} dials</span></div>
-        <div className="circuit-scroll"><ProtocolCircuit wires={wires} columns={ans.columns(theta)} stage={1} label={`Trial circuit on ${own.n} qubits with ${ans.count} dials`} /></div>
+        <div className="circuit-scroll"><ProtocolCircuit wires={wires} columns={ans.columns(theta)} stage={3} label={`Trial circuit on ${own.n} qubits with ${ans.count} dials`} /></div>
       </div>
       <div className="panel">
         <div className="panel__head"><h2 className="h3">The run</h2><span className="label">exact lowest energy {ha(exact.energy)}</span></div>
